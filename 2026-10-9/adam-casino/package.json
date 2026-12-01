@@ -13,7 +13,8 @@
     "test:connect4": "CONNECT4_ROOMS_FILE=.data/test-connect4-rooms.json UNO_SESSION_SECRET=test-secret node --experimental-strip-types --test lib/connect4Multiplayer.test.ts",
     "test:battlepass": "BATTLEPASS_FILE=.data/test-battlepass.json COSMETICS_FILE=.data/test-cosmetics.json UNO_SESSION_SECRET=test-secret node --experimental-strip-types --test lib/battlepass.test.ts",
     "test:poker": "POKER_ROOMS_FILE=.data/test-poker-rooms.json node --experimental-strip-types --test lib/pokerCore.test.ts lib/pokerMultiplayer.test.ts lib/pokerLocal.test.ts",
-    "test:arcade": "node --experimental-strip-types --test lib/arcade.test.ts"
+    "test:arcade": "node --experimental-strip-types --test lib/arcade.test.ts",
+    "test:pool8": "POOL8_ROOMS_FILE=.data/test-pool8-rooms.json node --experimental-strip-types --test lib/pool8.test.ts lib/pool8Multiplayer.test.ts"
   },
   "dependencies": {
     "next": "^16.4.6",

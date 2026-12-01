@@ -183,6 +183,18 @@ test("AI blocks an obvious horizontal threat", () => {
   }
 });
 
+test("AI varies its opening while keeping a center bias", () => {
+  const board = createC4Board();
+  for (const difficulty of ["medium", "high"] as const) {
+    assert.equal(c4PickAiColumn(board, "yellow", seqRng(0), difficulty), 3, `${difficulty} should still favor the center`);
+    const centerWeightedPick = c4PickAiColumn(board, "yellow", seqRng(0.5), difficulty);
+    const outerWeightedPick = c4PickAiColumn(board, "yellow", seqRng(0.99), difficulty);
+    assert.notEqual(centerWeightedPick, 3, `${difficulty} should not always open in the center`);
+    assert.notEqual(outerWeightedPick, 3, `${difficulty} should allow varied openings`);
+    assert.notEqual(centerWeightedPick, outerWeightedPick, `${difficulty} should vary with the injected RNG`);
+  }
+});
+
 test("maximum payout applies the house cut to the pot", () => {
   assert.equal(maximumConnect4Payout(10), 13);
   assert.equal(maximumConnect4Payout(50), 65);
