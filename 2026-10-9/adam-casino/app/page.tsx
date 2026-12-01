@@ -12,6 +12,7 @@ const games = [  { name: "Blackjack", description: "Beat the dealer and get as c
   { name: "Craps", description: "Roll the dice, make your point, and beat the seven-out.", icon: "🎲", accent: "from-rose-300 to-red-600", href: "/craps" },
   { name: "Battleships", description: "Hunt the hidden fleet before your ammunition runs out.", icon: "⚓", accent: "from-cyan-300 to-blue-600", href: "/battleships" },
   { name: "Connect 4", description: "Drop discs and line up four — solo against the dealer or head-to-head.", icon: "🔴", accent: "from-rose-300 to-amber-500", href: "/connect4" },
+  { name: "Texas Hold 'em", description: "Eight seats, one 520-card shoe. Blinds, bet, call, fold — or face the Bank.", icon: "♠", accent: "from-emerald-300 to-green-600", href: "/poker" },
   { name: "Alces Arcade", description: "Skill-style cabinets — whack the moles, sink the hoops, print tickets.", icon: "🕹️", accent: "from-orange-300 to-amber-600", href: "/arcade" },
 ];
 

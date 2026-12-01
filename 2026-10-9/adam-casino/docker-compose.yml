@@ -17,6 +17,7 @@ services:
       COSMETICS_FILE: /data/cosmetics.json
       BATTLEPASS_FILE: /data/battlepass.json
       BATTLESHIPS_ROOMS_FILE: /data/battleships-rooms.json
+      POKER_ROOMS_FILE: /data/poker-rooms.json
     ports:
       - "3000:3000"
     volumes:
