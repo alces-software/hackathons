@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { bankingLoss, bankingPayout, bankingReturn, bankingStake, syncBankingBalance, useBankingBalance } from "../../lib/banking";
-import { HOOPS_BALLS, HOOPS_MAX_BET, HOOPS_ROUND_MS, browserRng, judgeHoopsShot, releaseOffsetFromTap, round2 } from "../../lib/arcade";
+import { HOOPS_BALLS, HOOPS_MAX_BET, HOOPS_ROUND_MS, browserRng, hoopImpactPointFromTap, judgeHoopsShot, releaseOffsetFromTap, round2 } from "../../lib/arcade";
 
 type Rim = { x: number; y: number };
 type ShotLog = { offset: number; rim: Rim; made: boolean; swish: boolean; prize: number };
@@ -235,13 +235,17 @@ export default function Basketball() {
     const tapX = event.clientX - rect.left;
     const tapY = event.clientY - rect.top;
     const rimEl = court.querySelector<HTMLElement>(".bh-rim");
-    const rimCenterX = rimEl ? rimEl.offsetLeft + rimEl.offsetWidth / 2 : rect.width * (rim.x / 100);
-    const rimCenterY = rimEl ? rimEl.offsetTop + rimEl.offsetHeight / 2 : rect.height * (rim.y / 100);
+    const rimRect = rimEl?.getBoundingClientRect();
+    const rimCenterX = rimRect ? rimRect.left + rimRect.width / 2 - rect.left : rect.width * (rim.x / 100);
+    const rimCenterY = rimRect ? rimRect.top + rimRect.height / 2 - rect.top : rect.height * (rim.y / 100);
     const offset = releaseOffsetFromTap(tapX, tapY, rimCenterX, rimCenterY, HOOP_PX / 2);
     const rimAtShot: Rim = { x: (rimCenterX / rect.width) * 100, y: (rimCenterY / rect.height) * 100 };
+    const impact = hoopImpactPointFromTap(tapX, tapY, rimCenterX, rimCenterY, HOOP_PX / 2);
+    const impactX = (impact.x / rect.width) * 100;
+    const impactY = (impact.y / rect.height) * 100;
 
     // Visual only: the ball arcs toward the side of the rim you tapped, then drops through.
-    const drift = Math.max(-9, Math.min(9, ((tapX - rimCenterX) / rect.width) * 100));
+    const drift = impactX - rimAtShot.x;
     const id = ++idRef.current;
     // Judge immediately with the sensor that scores the round, so the live
     // counters and rim marks match the printed ticket.
@@ -249,7 +253,7 @@ export default function Basketball() {
     shotLogRef.current = [...shotLogRef.current, { offset, rim: rimAtShot, made: verdict.made, swish: verdict.swish, prize: verdict.prize }];
     setBaskets((current) => current + (verdict.made && !verdict.swish ? 1 : 0));
     setSwishes((current) => current + (verdict.swish ? 1 : 0));
-    setShotMarks((current) => [...current, { id, x: rimAtShot.x, y: rimAtShot.y - 9, kind: verdict.swish ? "swish" : verdict.made ? "basket" : "brick" }]);
+    setShotMarks((current) => [...current, { id, x: impactX, y: impactY, kind: verdict.swish ? "swish" : verdict.made ? "basket" : "brick" }]);
     const peak = Math.max(3, rimAtShot.y - 16);
     // The arc mirrors the verdict: a make drops through the net, a brick
     // falls onto the flange and kicks out the side instead.
@@ -257,10 +261,10 @@ export default function Basketball() {
     setShots((current) => [
       ...current,
       verdict.made
-        ? { id, sx: rimAtShot.x, sy: 94, mx: rimAtShot.x + drift, py: peak, ex: rimAtShot.x, ey: rimAtShot.y + 1, fy: rimAtShot.y + 14, miss: false }
-        : { id, sx: rimAtShot.x, sy: 94, mx: rimAtShot.x + drift, py: peak, ex: rimAtShot.x, ey: rimAtShot.y - 5, fy: rimAtShot.y - 6, miss: true, kx: missKx },
+        ? { id, sx: rimAtShot.x, sy: 94, mx: rimAtShot.x + drift * 0.5, py: peak, ex: impactX, ey: impactY, fy: impactY + 13, miss: false }
+        : { id, sx: rimAtShot.x, sy: 94, mx: rimAtShot.x + drift * 0.5, py: peak, ex: impactX, ey: impactY, fy: impactY + 16, miss: true, kx: missKx },
     ].slice(-4));
-    setLastLand(verdict.made ? { x: rimAtShot.x, y: rimAtShot.y - 3, id } : null);
+    setLastLand(verdict.made ? { x: impactX, y: impactY, id } : null);
     setLastLandMiss(!verdict.made);
     setBallCount(HOOPS_BALLS - shotLogRef.current.length);
     if (shotLogRef.current.length >= HOOPS_BALLS) setMessage("Five balls up — ride out the clock or cash the ticket early.");
