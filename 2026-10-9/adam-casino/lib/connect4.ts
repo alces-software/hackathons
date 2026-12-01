@@ -109,6 +109,18 @@ function c4ImmediateWin(board: C4Board, color: Exclude<C4Cell, null>): number {
   return -1;
 }
 
+function c4ChooseColumn(columns: number[], rng: Rng | null): number {
+  const weights = columns.map((col) => C4_COLS - Math.abs(Math.floor(C4_COLS / 2) - col));
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const roll = Math.min(1 - Number.EPSILON, Math.max(0, rng?.() ?? Math.random()));
+  let choice = roll * totalWeight;
+  for (let i = 0; i < columns.length; i += 1) {
+    choice -= weights[i];
+    if (choice < 0) return columns[i];
+  }
+  return columns[columns.length - 1];
+}
+
 // Never reads hidden state — the AI only ever looks at public board cells,
 // like every other lobby AI in this house.
 export function c4PickAiColumn(
@@ -127,25 +139,28 @@ export function c4PickAiColumn(
   if (block !== -1) return block;
 
   if (difficulty === "medium") {
+    const safe: number[] = [];
     for (const col of open) {
       const trial = c4Drop(board, col, me);
       if (!trial.ok) continue;
       // Don't hand the opponent the winning square on a tray.
       if (c4ImmediateWin(trial.board, opponent) !== -1) continue;
-      return col;
+      safe.push(col);
     }
-    return open[Math.floor((rng?.() ?? 0) * open.length)];
+    return c4ChooseColumn(safe.length > 0 ? safe : open, rng);
   }
 
   // "high": the house eyes a double threat before committing chips,
-  // and refuses any square that gifts an instant reply.
-  let fallback: number | null = null;
+  // and refuses any square that gifts an instant reply. Randomize between
+  // equally tactical choices, with a bias toward the strategically strong center.
+  const safe: number[] = [];
+  const forks: number[] = [];
   for (const col of open) {
     const trial = c4Drop(board, col, me);
     if (!trial.ok) continue;
     const reply = c4ImmediateWin(trial.board, opponent);
     if (reply !== -1) continue;
-    if (fallback === null) fallback = col;
+    safe.push(col);
     // A square that sets up two winning drops at once ends the night early.
     let threats = 0;
     for (const col2 of CENTER_ORDER) {
@@ -154,13 +169,9 @@ export function c4PickAiColumn(
       if (follow.ok && follow.winner === me) threats++;
       if (threats >= 2) break;
     }
-    if (threats >= 2) return col;
+    if (threats >= 2) forks.push(col);
   }
-  if (fallback !== null) {
-    const chance = (rng?.() ?? 0.5) as number;
-    return chance < 0.9 ? fallback : open[Math.floor((rng?.() ?? 0) * open.length)];
-  }
-  return open[Math.floor((rng?.() ?? 0) * open.length)];
+  return c4ChooseColumn(forks.length > 0 ? forks : safe.length > 0 ? safe : open, rng);
 }
 
 export function connect4WinProfit(stake: number, difficulty: C4Difficulty): number {
