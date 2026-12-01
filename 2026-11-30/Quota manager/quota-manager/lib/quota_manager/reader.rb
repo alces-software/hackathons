@@ -18,6 +18,7 @@ Quota = Struct.new(:kind, :subject, :id, :mount,
                    :targets, keyword_init: true)
 
 class QuotaReader
+  class CommandError < StandardError; end
   HEADER = /Disk quotas for (usr|grp) (\S+) \((uid|gid) (\d+)\)/.freeze
 
   attr_reader :client, :jump, :mode
@@ -37,8 +38,12 @@ class QuotaReader
     when :onbox
       remote = cmd
     when :twohop
-      remote = %(ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new ) +
-               %(#{@jump} ssh #{SSH_FLAGS} #{@client} "#{cmd}")
+      # The inner command must reach ravage as ONE quoted argument, or
+      # ravage's shell interprets redirects/or-chains itself (e.g. running
+      # `sudo` locally instead of on the client). Single-quote the whole
+      # inner line; therefore no single quotes inside cmd (lab cmds obey).
+      inner = %(ssh #{SSH_FLAGS} #{@client} "#{cmd}")
+      remote = %(ssh -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new #{@jump} '#{inner}')
     when :proxyjump
       remote = %(ssh -J #{@jump} -o BatchMode=yes -o ConnectTimeout=8 ) +
                %(#{SSH_FLAGS} #{@client} "#{cmd}")
@@ -50,8 +55,11 @@ class QuotaReader
     out
   end
 
+  # Quota admin (setquota, quota for other users) is root-only, so lfs
+  # runs under sudo by default. Set QM_SUDO=false for a root shell.
   def lfs(args)
-    run("lfs #{args} 2>&1")
+    sudo = ENV.fetch("QM_SUDO", "true") == "true" ? "sudo -n " : ""
+    run("#{sudo}lfs #{args} 2>&1")
   end
 
   # Grace tokens print as "-", "--" or "[ 7 days ]" — the bracketed form
@@ -68,6 +76,42 @@ class QuotaReader
   def quota(kind, subject, mount = "/mnt/lustre")
     flag = kind == :user ? "-u" : "-g"
     parse(lfs("quota #{flag} #{subject} #{mount}"), mount).tap { |q| q.kind = kind }
+  end
+
+  # `lfs quota -a -u` — every accounted subject in one query.
+  # Row format: mount quota_id kbytes bquota blimit bgrace files iquota ilimit igrace
+  def all(kind = :user, mount = "/mnt/lustre")
+    flag = kind == :user ? "-u" : "-g"
+    text = lfs("quota -a #{flag} -n #{mount}")
+    text.lines.reject { |l| l.lstrip.start_with?("#") }.filter_map do |line|
+      t = line.strip.split(/\s+/)
+      next unless t.size == 10 && t[0] == mount
+      file_grace = pop_grace([t[9]])
+      { subject: t[1], used_kb: t[2].to_i, soft_kb: t[3].to_i, hard_kb: t[4].to_i,
+        block_grace: t[5], used_files: t[6].to_i, soft_files: t[7].to_i,
+        hard_files: t[8].to_i, file_grace: file_grace }
+    end
+  end
+
+  # Per-target queries for one subject. Targets discovered from lfs df
+  # ([OST:n]/[MDT:n]); each queried with -o (OST index) / -m (MDT index).
+  # NOTE: the per-target data row has NO leading label column — exactly 8
+  # whitespace tokens: kbytes bquota blimit bgrace files iquota ilimit igrace.
+  def targets_of(kind, subject, mount = "/mnt/lustre")
+    flag = kind == :user ? "-u" : "-g"
+    df = lfs("df -i #{mount}")
+    df.lines.filter_map do |l|
+      md = l.match(/\S+_UUID\s+\S+.*\[(MDT|OST):(\d+)\]/) or next
+      type, idx = md[1], md[2]
+      out = lfs("quota #{flag} #{subject} -#{type == "MDT" ? "m" : "o"} #{idx} #{mount}")
+      row = out.lines.reverse.find { |line| line.strip.split(/\s+/).size == 8 }
+      next {} unless row
+      t = row.strip.split(/\s+/)
+      next {} if t[0].to_i.zero? && t[4].to_i.zero? && idx != "0"
+      { target: "#{type}:#{idx}", used_kb: t[0].to_i, soft_kb: t[1].to_i, hard_kb: t[2].to_i,
+        block_grace: t[3], used_files: t[4].to_i, soft_files: t[5].to_i,
+        hard_files: t[6].to_i, file_grace: t[7] }
+    end
   end
 
   # Parse raw `lfs quota` text. Aggregate row = the line naming `mount`;
