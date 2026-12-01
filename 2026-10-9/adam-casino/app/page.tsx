@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AccountStatus from "./components/AccountStatus";
 
-const games = [  { name: "Blackjack", description: "Beat the dealer and get as close to 21 as you can.", icon: "21", accent: "from-sky-300 to-blue-600", href: "/blackjack" },
+const games = [  { name: "Blackjack", description: "Beat the dealer and get as close to 21 as you can — solo, or as a whole table playing the host.", icon: "21", accent: "from-sky-300 to-blue-600", href: "/blackjack" },
   { name: "Roulette", description: "Place your bets, spin the wheel, and trust your luck.", icon: "0", accent: "from-blue-300 to-indigo-600", href: "/roulette" },
   { name: "UNO", description: "Match colors, stack cards, and be first to shout UNO.", icon: "UNO", accent: "from-indigo-300 to-violet-600", href: "/uno" },
   { name: "Minesweeper", description: "Reveal safe tiles, avoid the mines, and clear the board.", icon: "💣", accent: "from-emerald-300 to-teal-600", href: "/minesweeper" },

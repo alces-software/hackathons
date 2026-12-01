@@ -27,6 +27,7 @@ USER nextjs
 ENV UNO_ROOMS_FILE=/data/uno-rooms.json
 ENV BATTLESHIPS_ROOMS_FILE=/data/battleships-rooms.json
 ENV POKER_ROOMS_FILE=/data/poker-rooms.json
+ENV BLACKJACK_ROOMS_FILE=/data/blackjack-rooms.json
 ENV COSMETICS_FILE=/data/cosmetics.json
 ENV BATTLEPASS_FILE=/data/battlepass.json
 EXPOSE 3000
