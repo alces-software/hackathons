@@ -271,16 +271,26 @@ export function startPokerHand(table: PokerTable) {
     : `${single?.name ?? "?"} posts the single ${table.blind} blind.`;
 }
 
-/** Pulls one card off the shoe, reshuffling once 364 cards have been drawn. */
-export function drawShoeCard(table: PokerTable): PokerCard | null {
-  if (table.drawnCount >= POKER_RESHUFFLE_AT) {
-    table.shoe = buildShoe();
-    table.drawnCount = 0;
-    table.message = `The shoe was reshuffled after ${POKER_RESHUFFLE_AT} cards.`;
+/** Pulls one card off the shoe, reshuffling once 364 cards have been drawn. Operates on any
+ *  state that keeps a ten-deck shoe — poker tables and blackjack rooms both use it. */
+export type ShoeState = { shoe: PokerCard[]; drawnCount: number };
+
+export function drawFromShoe(state: ShoeState, onReshuffle?: () => void): PokerCard | null {
+  if (state.drawnCount >= POKER_RESHUFFLE_AT) {
+    state.shoe = buildShoe();
+    state.drawnCount = 0;
+    onReshuffle?.();
   }
-  const card = table.shoe.shift();
-  if (card) table.drawnCount += 1;
+  const card = state.shoe.shift();
+  if (card) state.drawnCount += 1;
   return card ?? null;
+}
+
+/** Pulls one card off a poker table's shoe. */
+export function drawShoeCard(table: PokerTable): PokerCard | null {
+  return drawFromShoe(table, () => {
+    table.message = `The shoe was reshuffled after ${POKER_RESHUFFLE_AT} cards.`;
+  });
 }
 
 function reopenAction(table: PokerTable, raiserIndex: number) {

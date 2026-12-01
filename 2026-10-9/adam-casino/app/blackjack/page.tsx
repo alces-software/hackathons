@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { bankingLoss, bankingPayout, bankingReturn, bankingStake, syncBankingBalance, useBankingBalance, getStoredBankingCredentials } from "../../lib/banking";
 import { findCosmetic, type CosmeticTableStyles } from "../../lib/cosmeticsCatalog";
+import type { BlackjackAction, BlackjackRoomView } from "../../lib/blackjackMultiplayer";
+import { rankLabel, suitSymbols, type PokerCard } from "../../lib/pokerCore";
 
 const DEFAULT_TABLE: CosmeticTableStyles = {
   feltClass: "border-emerald-300/10 bg-[#0a3a36]/70",
@@ -17,6 +19,18 @@ type Status = "ready" | "playing" | "eating" | "dealer" | "finished";
 
 const suits: Suit[] = ["♠", "♥", "♦", "♣"];
 const values = [["A", 11], ["2", 2], ["3", 3], ["4", 4], ["5", 5], ["6", 6], ["7", 7], ["8", 8], ["9", 9], ["10", 10], ["J", 10], ["Q", 10], ["K", 10]] as const;
+
+type Badge = { id: string; icon: string };
+type Title = { id: string; label: string; icon: string };
+
+function BadgeIcon({ badge }: { badge?: Badge | null }) {
+  return badge ? <span aria-label={badge.id}>{badge.icon}</span> : null;
+}
+
+function TitleChip({ title }: { title?: Title | null }) {
+  if (!title) return null;
+  return <span className="ml-0.5 rounded-full bg-emerald-300/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-100" title={`Title: ${title.label}`}>{title.icon} {title.label}</span>;
+}
 
 const EAT_MS = 2200;
 const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
@@ -59,6 +73,7 @@ function CardView({ card, hidden = false, table }: { card?: Card; hidden?: boole
 
 export default function Blackjack() {
   const MAX_BET = 250;
+  const [tab, setTab] = useState<"single" | "multiplayer">("single");
   const [shoe, setShoe] = useState<Card[]>([]);
   const [player, setPlayer] = useState<Card[]>([]);
   const [splitHand, setSplitHand] = useState<Card[] | null>(null);
@@ -73,6 +88,182 @@ export default function Blackjack() {
   const frame = useRef(0);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // ── Multiplayer: everyone plays the host's dealer hand out of the shared ten-deck shoe ──
+  const [mpName, setMpName] = useState("");
+  const [mpCode, setMpCode] = useState("");
+  const [mpPlayerId, setMpPlayerId] = useState("");
+  const [mpPlayerToken, setMpPlayerToken] = useState("");
+  const [mpView, setMpView] = useState<BlackjackRoomView | null>(null);
+  const [mpMessage, setMpMessage] = useState("");
+  const [mpSeats, setMpSeats] = useState(4);
+  const [mpBet, setMpBet] = useState(25);
+  const settledMpHandRef = useRef(-1);
+  const cosmeticPassRef = useRef<string | null>(null);
+  const titlePassRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const credentials = getStoredBankingCredentials();
+    if (!credentials) return;
+    fetch(`/api/cosmetics/pass?username=${encodeURIComponent(credentials.username)}`, { cache: "no-store" })
+      .then((response) => response.json() as Promise<{ pass?: string | null; passes?: Record<string, string | null> }>)
+      .then((body) => {
+        cosmeticPassRef.current = body.pass ?? body.passes?.badge ?? null;
+        titlePassRef.current = body.passes?.title ?? null;
+      })
+      .catch(() => {
+        cosmeticPassRef.current = null;
+      });
+  }, []);
+
+  // Maps a shoe card onto the single-player Card shape so both tabs share the CardView.
+  const toViewCard = (card: PokerCard): Card => ({
+    suit: suitSymbols[card.suit] as Suit,
+    value: card.rank === 14 ? "A" : card.rank === 13 ? "K" : card.rank === 12 ? "Q" : card.rank === 11 ? "J" : rankLabel(card.rank),
+    points: card.rank === 14 ? 11 : Math.min(card.rank, 10),
+  });
+  const mpResultText: Record<string, string> = { blackjack: "Blackjack — 3:2 payout", win: "Won — 1:1", push: "Push — stake returned", lose: "Lost", bust: "Bust" };
+
+  useEffect(() => {
+    if (!mpCode || !mpPlayerId) return;
+    const source = new EventSource(`/api/blackjack/room?events=1&code=${encodeURIComponent(mpCode)}&playerToken=${encodeURIComponent(mpPlayerToken)}`);
+    source.onmessage = (event) => setMpView(JSON.parse(event.data) as BlackjackRoomView);
+    return () => source.close();
+  }, [mpCode, mpPlayerId, mpPlayerToken]);
+
+  async function mpRequest(body: { action: "create" | "join" | "spectate" | "move"; code?: string; playerId?: string; playerToken?: string; name?: string; maxPlayers?: number; move?: BlackjackAction; cosmeticPass?: string; titlePass?: string }) {
+    const response = await fetch("/api/blackjack/room", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const result = await response.json() as { error?: string; playerId?: string; playerToken?: string; room?: BlackjackRoomView };
+    if (!response.ok) throw new Error(result.error || "The multiplayer request failed.");
+    if (result.playerId) setMpPlayerId(result.playerId);
+    if (result.playerToken) setMpPlayerToken(result.playerToken);
+    if (result.room) {
+      setMpCode(result.room.code);
+      setMpView(result.room);
+      window.sessionStorage.setItem("alces-bj-room", result.room.code);
+      window.sessionStorage.setItem("alces-bj-player", result.playerId ?? mpPlayerId);
+      window.sessionStorage.setItem("alces-bj-player-token", result.playerToken ?? mpPlayerToken);
+    }
+  }
+
+  async function reconnectMpRoom() {
+    const savedCode = window.sessionStorage.getItem("alces-bj-room");
+    const savedPlayerId = window.sessionStorage.getItem("alces-bj-player");
+    const savedPlayerToken = window.sessionStorage.getItem("alces-bj-player-token");
+    if (!savedCode || !savedPlayerId || !savedPlayerToken) {
+      setMpMessage("There is no saved blackjack table on this browser.");
+      return;
+    }
+    const response = await fetch(`/api/blackjack/room?code=${encodeURIComponent(savedCode)}&playerToken=${encodeURIComponent(savedPlayerToken)}`, { cache: "no-store" });
+    const result = await response.json() as BlackjackRoomView | { error?: string };
+    if (!response.ok || !("players" in result)) {
+      setMpMessage((result as { error?: string }).error || "That saved table is no longer available.");
+      window.sessionStorage.removeItem("alces-bj-room");
+      window.sessionStorage.removeItem("alces-bj-player");
+      window.sessionStorage.removeItem("alces-bj-player-token");
+      return;
+    }
+    setMpCode(savedCode);
+    setMpPlayerId(savedPlayerId);
+    setMpPlayerToken(savedPlayerToken);
+    setMpView(result);
+    setMpMessage("Reconnected to the saved table.");
+  }
+
+  function leaveMpRoom() {
+    setMpView(null);
+    setMpCode("");
+    setMpPlayerId("");
+    setMpPlayerToken("");
+    window.sessionStorage.removeItem("alces-bj-room");
+    window.sessionStorage.removeItem("alces-bj-player");
+    window.sessionStorage.removeItem("alces-bj-player-token");
+    setMpMessage("You left the table. Create or join another one.");
+  }
+
+  async function createMpRoom() {
+    try {
+      await mpRequest({ action: "create", name: mpName, maxPlayers: mpSeats, cosmeticPass: cosmeticPassRef.current ?? undefined, titlePass: titlePassRef.current ?? undefined });
+      setMpMessage(`Table created — you deal. Up to ${mpSeats} players share the code.`);
+    } catch (error) {
+      setMpMessage(error instanceof Error ? error.message : "Could not create the table.");
+    }
+  }
+
+  async function joinMpRoom() {
+    try {
+      await mpRequest({ action: "join", code: mpCode, playerToken: mpPlayerToken, name: mpName, cosmeticPass: cosmeticPassRef.current ?? undefined, titlePass: titlePassRef.current ?? undefined });
+      setMpMessage("Joined the table.");
+    } catch (error) {
+      setMpMessage(error instanceof Error ? error.message : "Could not join the table.");
+    }
+  }
+
+  async function spectateMpRoom() {
+    try {
+      await mpRequest({ action: "spectate", code: mpCode, name: mpName, cosmeticPass: cosmeticPassRef.current ?? undefined, titlePass: titlePassRef.current ?? undefined });
+      setMpMessage("You are spectating this table.");
+    } catch (error) {
+      setMpMessage(error instanceof Error ? error.message : "Could not join as a spectator.");
+    }
+  }
+
+  async function sendMpMove(move: BlackjackAction) {
+    if (!mpView) return;
+    try {
+      await mpRequest({ action: "move", code: mpView.code, playerToken: mpPlayerToken, move });
+    } catch (error) {
+      setMpMessage(error instanceof Error ? error.message : "That move could not be played.");
+    }
+  }
+
+  async function placeMpBet() {
+    if (!mpView || mpView.hasBet) return;
+    if (mpBet < 1 || mpBet > MAX_BET) {
+      setMpMessage(`Choose a bet between 1 and ${MAX_BET} moose bucks.`);
+      return;
+    }
+    try {
+      await bankingStake(mpBet, "blackjack");
+      await syncBankingBalance(setBalance);
+      await sendMpMove({ type: "bet", amount: mpBet });
+    } catch (error) {
+      setMpMessage(error instanceof Error ? error.message : "Could not place the bet.");
+    }
+  }
+
+  async function mpDouble() {
+    if (!mpView?.hand || mpView.hand.doubled) return;
+    try {
+      await bankingStake(mpView.hand.bet, "blackjack");
+      await syncBankingBalance(setBalance);
+      await sendMpMove({ type: "double" });
+    } catch (error) {
+      setMpMessage(error instanceof Error ? error.message : "Could not double down.");
+    }
+  }
+
+  // One banking settlement per finished hand, keyed on the hand number so replays never re-pay.
+  useEffect(() => {
+    if (!mpView || mpView.stage !== "settled" || !mpView.hand || mpView.settlementComplete) return;
+    if (settledMpHandRef.current === mpView.handNumber) return;
+    const staked = Math.round(mpView.hand.bet * 100) / 100;
+    const profit = Math.round(mpView.myProfit * 100) / 100;
+    const result = mpView.myResult;
+    settledMpHandRef.current = mpView.handNumber;
+    const settle = (async () => {
+      await bankingReturn(staked);
+      if (profit > 0) await bankingPayout(profit);
+      if (result !== "push" && staked - profit > 0.001) await bankingLoss(Math.round((staked - profit) * 100) / 100);
+      await syncBankingBalance(setBalance);
+    })();
+    settle.then(async () => {
+      await sendMpMove({ type: "settle" });
+    }).catch((error) => {
+      // The banking transfers may already have gone through; never retry them.
+      setMpMessage(error instanceof Error ? error.message : "The settlement could not be recorded.");
+    });
+  }, [mpView, setBalance]);
 
   // Load the equipped table skin; pass-based, so a cookie wipe cannot steal ownership.
   useEffect(() => {
@@ -316,8 +507,12 @@ export default function Blackjack() {
     <main className="relative min-h-screen overflow-hidden bg-[#071426] text-white">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(37,99,235,0.32),_transparent_35%),radial-gradient(circle_at_bottom_left,_rgba(14,116,144,0.2),_transparent_32%)]" />
       <nav className="relative mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10"><Link href="/" className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-400 text-2xl text-[#071426]">🫎</span><span className="font-serif text-xl font-bold">Alces Casino</span></Link><Link href="/" className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Exit to lodge</Link></nav>
-      <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10"><div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino table</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Blackjack</h1><p className="mt-2 text-sm text-sky-100/65">Six decks · Dealer stands on soft 17 · Blackjack pays 3:2 · Split matching pairs</p></div>
-        <section className="rounded-3xl border border-sky-300/20 bg-[#0b2741]/90 p-5 shadow-2xl sm:p-8"><div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-start"><div><p className="text-xs uppercase tracking-wider text-sky-100/55">Banking balance</p><p className="mt-1 text-2xl font-bold text-sky-200">{balance.toFixed(2)} <span className="text-sm font-normal text-sky-100/55">moose bucks</span></p></div><p className="max-w-sm text-sm text-sky-100/55">Settlements are processed through your connected banking account.</p></div>
+      <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10"><div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino table</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Blackjack</h1><p className="mt-2 text-sm text-sky-100/65">Six decks solo · dealer hits soft 17 · blackjack pays 3:2 · split matching pairs — or open a multiplayer table where everyone plays the host.</p>
+          <div className="mt-5 flex max-w-md rounded-xl border border-white/10 bg-slate-950/40 p-1" role="tablist" aria-label="Blackjack mode">
+            <button role="tab" aria-selected={tab === "single"} onClick={() => setTab("single")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === "single" ? "bg-sky-400 text-[#071426]" : "text-sky-100/65 hover:bg-white/10 hover:text-white"}`}>Solo table</button>
+            <button role="tab" aria-selected={tab === "multiplayer"} onClick={() => setTab("multiplayer")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === "multiplayer" ? "bg-emerald-300 text-[#092f2b]" : "text-sky-100/65 hover:bg-white/10 hover:text-white"}`}>Multiplayer table</button>
+          </div></div>
+        {tab === "single" && <section className="rounded-3xl border border-sky-300/20 bg-[#0b2741]/90 p-5 shadow-2xl sm:p-8"><div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-start"><div><p className="text-xs uppercase tracking-wider text-sky-100/55">Banking balance</p><p className="mt-1 text-2xl font-bold text-sky-200">{balance.toFixed(2)} <span className="text-sm font-normal text-sky-100/55">moose bucks</span></p></div><p className="max-w-sm text-sm text-sky-100/55">Settlements are processed through your connected banking account.</p></div>
           <div className="grid gap-8 py-2 lg:grid-cols-[1fr_260px]"><div className={`rounded-2xl p-5 sm:p-8 ${table.feltClass}`}><div className="mb-8"><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">Dealer {dealerHidden ? "· hidden card" : ""}</p><div className="flex gap-3">{dealer.map((card, index) => <CardView key={`${card.value}${card.suit}${index}`} card={card} hidden={dealerHidden && index === 1} table={table} />)}</div>{dealer.length > 0 && !dealerHidden && <p className="mt-3 text-sm text-emerald-100/65">Score: {score(dealer)}</p>}</div><div><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">You · {player.length > 0 && score(player)}</p><div className="flex gap-3">{player.map((card, index) => {
               const isEaten = eat !== null && index === player.length - 1;
               return (
@@ -332,7 +527,67 @@ export default function Blackjack() {
             <div className="space-y-4"><div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4"><label htmlFor="bet" className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Bet amount</label><div className="mt-2 flex items-center gap-2">            <input id="bet" type="number" min="1" max={MAX_BET} value={bet || ""} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setBet(Number(event.target.value) || 0)} disabled={locked} className="w-full rounded-lg border border-sky-200/20 bg-slate-900 px-3 py-2 text-lg font-bold text-white outline-none focus:border-sky-400" /><span className="text-sm text-sky-100/65">moose bucks</span></div><p className="mt-2 text-xs text-sky-100/45">Table limit: {MAX_BET} moose bucks</p></div><div className="grid grid-cols-2 gap-2"><button onClick={deal} disabled={locked} className="col-span-2 rounded-xl bg-sky-400 px-4 py-3 text-sm font-bold text-[#071426] hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40">{status === "finished" ? "Deal again" : "Deal cards"}</button><button onClick={hit} disabled={status !== "playing"} className="rounded-xl border border-sky-300/40 px-4 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-300/10 disabled:opacity-30">Hit</button><button onClick={() => stand()} disabled={status !== "playing"} className="rounded-xl border border-sky-300/40 px-4 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-300/10 disabled:opacity-30">Stand</button><button onClick={split} disabled={status !== "playing" || splitHand !== null || player.length !== 2 || player[0]?.value !== player[1]?.value} className="rounded-xl border border-emerald-300/40 px-4 py-3 text-sm font-semibold text-emerald-100 hover:bg-emerald-300/10 disabled:opacity-30">Split</button><button onClick={doubleDown} disabled={status !== "playing" || splitHand !== null || player.length !== 2} className="col-span-2 rounded-xl border border-indigo-300/40 px-4 py-3 text-sm font-semibold text-indigo-100 hover:bg-indigo-300/10 disabled:opacity-30">Double down</button>{(status === "playing" || status === "eating") && (
                 <button onClick={eatCard} disabled={status !== "playing" || eat !== null} className="col-span-2 rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-200 hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40">🫎 Eat a card (forfeit bet)</button>
               )}</div><button onClick={reset} disabled={status === "eating"} className="w-full text-xs text-sky-100/65 hover:text-white disabled:opacity-40">Reset table</button></div></div>
-        </section>
+        </section>}
+        {tab === "multiplayer" && <section className="rounded-3xl border border-emerald-300/20 bg-[#092f2b]/90 p-5 shadow-2xl sm:p-8">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div><p className="text-xs font-bold uppercase tracking-[0.25em] text-emerald-300">Hosted blackjack</p><h2 className="mt-2 font-serif text-2xl font-bold">Everyone vs the host</h2><p className="mt-2 max-w-xl text-sm text-emerald-100/65">The host deals from the same ten-deck shoe the poker rooms use — reshuffled after 364 draws. Dealer hits soft 17, blackjack pays 3:2, wins pay 1:1, tables seat 1–8 players.</p></div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input value={mpName} onChange={(event) => setMpName(event.target.value)} placeholder="Your name" disabled={!!mpView} className="rounded-lg border border-emerald-200/20 bg-slate-950/50 px-3 py-2 text-sm text-white outline-none focus:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-50" />
+              <select value={mpSeats} onChange={(event) => setMpSeats(Number(event.target.value))} disabled={!!mpView} aria-label="Maximum players" className="rounded-lg border border-emerald-200/20 bg-slate-900 px-3 py-2 text-sm font-semibold text-white outline-none focus:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">{[1, 2, 3, 4, 5, 6, 7, 8].map((count) => <option key={count} value={count}>{count} players</option>)}</select>
+              <button onClick={createMpRoom} disabled={!!mpView || !mpName.trim()} className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-bold text-[#092f2b] hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-40">Host table</button>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-3 border-t border-white/10 pt-5">
+            <input value={mpCode} onChange={(event) => setMpCode(event.target.value.toUpperCase())} placeholder="ROOM CODE" maxLength={6} disabled={!!mpView} className="w-full rounded-lg border border-emerald-200/20 bg-slate-950/50 px-3 py-2 font-mono text-sm uppercase tracking-widest text-white outline-none focus:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-50 sm:w-40" />
+            <button onClick={joinMpRoom} disabled={!mpCode || !mpName.trim() || !!mpView} className="rounded-lg border border-emerald-300/50 px-4 py-2 text-sm font-bold text-emerald-100 hover:bg-emerald-300/10 disabled:cursor-not-allowed disabled:opacity-40">Join table</button>
+            <button onClick={spectateMpRoom} disabled={!mpCode || !mpName.trim() || !!mpView} className="rounded-lg border border-emerald-300/50 px-4 py-2 text-sm font-bold text-emerald-100 hover:bg-emerald-300/10 disabled:cursor-not-allowed disabled:opacity-40">Spectate</button>
+            <button onClick={reconnectMpRoom} disabled={!!mpView} className="rounded-lg border border-white/15 px-4 py-2 text-sm font-semibold text-emerald-100/75 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Reconnect saved table</button>
+            {mpView && <><span className="text-sm text-emerald-100/70">You: <strong className="text-emerald-200">{mpView.playerName}</strong> ({mpView.role}) · Table <strong className="font-mono tracking-widest text-emerald-200">{mpView.code}</strong> · {mpView.players.length}/{mpView.maxPlayers} seated · shoe {mpView.shoeRemaining} cards · {mpView.nextReshuffleIn} draws until the reshuffle</span><button onClick={leaveMpRoom} className="rounded-lg border border-red-300/40 px-4 py-2 text-sm font-semibold text-red-200 hover:bg-red-300/10">Leave table</button></>}
+          </div>
+
+          {mpView && mpView.players.length <= 0 && <p className="mt-6 rounded-xl border border-emerald-300/15 bg-slate-950/25 p-4 text-center text-sm text-emerald-100/70">Waiting for players — share code <strong className="font-mono tracking-widest">{mpView.code}</strong>.</p>}
+
+          {mpView && mpView.players.length > 0 && <div className="mt-6 rounded-2xl border border-emerald-300/10 bg-[#071f1d]/80 p-5">
+            <div className={`rounded-2xl p-5 ${table.feltClass}`}>
+              <div className="mb-6"><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">Dealer — {mpView.hostName} {mpView.stage === "playing" && mpView.role !== "dealer" ? "· hidden card" : ""}</p>
+                <div className="flex gap-3">{mpView.dealerCards.map((card, index) => <CardView key={card.id} card={toViewCard(card)} table={table} />)}</div>
+                {mpView.dealerScore !== null && <p className="mt-3 text-sm text-emerald-100/65">Dealer score: {mpView.dealerScore}</p>}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {mpView.players.map((player) => (
+                  <div key={player.id} className={`rounded-xl border p-3 ${player.isTurn ? "border-amber-300/60 bg-amber-400/10" : "border-emerald-300/15 bg-slate-950/30"}`}>
+                    <div className="flex items-center justify-between gap-1"><span className="flex items-center gap-1 text-sm font-bold text-emerald-100"><BadgeIcon badge={player.badge} />{player.name}{player.id === mpPlayerId && <span className="text-[10px] font-bold uppercase text-emerald-300/70">(you)</span>}<TitleChip title={player.title} /></span><span className="text-xs text-emerald-100/70">{player.hasBet ? `Bet ${player.hand?.bet ?? 0}` : "No bet yet"}</span></div>
+                    {player.hand && player.hand.cards.length > 0 ? (
+                      <div className="mt-2 flex items-center gap-2"><div className="flex gap-1">{player.hand.cards.map((card) => <CardView key={card.id} card={toViewCard(card)} table={table} />)}</div><span className="text-xs text-emerald-100/70">Score: {player.hand.score}{player.hand.doubled ? " · doubled" : ""}{player.hand.done ? " · done" : ""}</span></div>
+                    ) : <p className="mt-2 text-xs text-emerald-100/50">Waiting for the deal.</p>}
+                    {mpView.stage === "settled" && player.hand?.result && <p className="mt-1 text-xs font-bold text-emerald-200">{mpResultText[player.hand.result] ?? player.hand.result}{player.hand.profit > 0 ? ` · +${player.hand.profit.toFixed(2)}` : ""}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {mpView.spectators.length > 0 && <p className="mt-3 text-xs text-emerald-100/60">Watching: {mpView.spectators.map((spectator) => <span key={spectator.id}><BadgeIcon badge={spectator.badge} /> {spectator.name}</span>).reduce((parts, part, index) => (index === 0 ? [part] : [...parts, ", ", part]), [] as React.ReactNode[])}</p>}
+
+            {mpView.role === "player" && mpView.stage === "waiting" && <div className="mt-5 flex flex-wrap items-end gap-3 rounded-xl border border-emerald-300/15 bg-slate-950/25 p-4">
+              <div><label htmlFor="mp-bj-bet" className="text-xs font-bold uppercase tracking-wider text-emerald-100/65">{mpView.hasBet ? "Bet placed" : "Bet"}</label>
+                <div className="mt-2 flex items-center gap-2"><input id="mp-bj-bet" type="number" min="1" max={MAX_BET} value={mpBet || ""} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setMpBet(Number(event.target.value) || 0)} disabled={mpView.hasBet} className="w-32 rounded-lg border border-emerald-200/20 bg-slate-900 px-3 py-2 text-lg font-bold text-white outline-none focus:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-50" /><span className="text-sm text-emerald-100/65">moose bucks</span></div>
+              </div>
+              <button onClick={() => void placeMpBet()} disabled={mpView.hasBet} className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-bold text-[#092f2b] hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-40">{mpView.hasBet ? "In the deal" : `Place bet (${mpBet}) `}</button>
+              <p className="text-xs text-emerald-100/60">{mpView.bettersCount}/{mpView.playerCount} bets in — the hand fires once everyone has staked.</p>
+            </div>}
+
+            {mpView.role === "player" && mpView.isYourTurn && <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <button onClick={() => void sendMpMove({ type: "hit" })} className="rounded-xl border border-sky-300/40 px-4 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-300/10">Hit</button>
+              <button onClick={() => void sendMpMove({ type: "stand" })} className="rounded-xl border border-sky-300/40 px-4 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-300/10">Stand</button>
+              {mpView.canDouble && <button onClick={() => void mpDouble()} className="rounded-xl border border-indigo-300/40 px-4 py-3 text-sm font-semibold text-indigo-100 hover:bg-indigo-300/10">Double down (holds {mpView.hand?.bet ?? 0} more)</button>}
+            </div>}
+
+            {mpView.role === "player" && mpView.stage === "settled" && <p className="mt-4 text-sm text-emerald-100/80">{mpView.settlementComplete ? "Settled — bets are open again." : "Settling your stake through the bank..."} {mpView.settledCount}/{mpView.playerCount} settled.</p>}
+            {mpView.role === "player" && mpView.stage === "playing" && !mpView.isYourTurn && <p className="mt-3 text-center text-xs font-bold uppercase tracking-wider text-emerald-100/60">{mpView.turnName ?? "The table"} acts...</p>}
+            <p className="mt-4 text-center text-sm text-emerald-100" aria-live="polite">{mpView.message}</p>
+          </div>}
+          {mpMessage && <p className="mt-4 text-sm text-emerald-200" aria-live="polite">{mpMessage}</p>}
+        </section>}
       </section>
     </main>
   );
