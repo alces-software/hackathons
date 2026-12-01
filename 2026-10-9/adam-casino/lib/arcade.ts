@@ -247,3 +247,17 @@ export function releaseOffsetFromTap(
   const distance = Math.hypot(tapX - rimX, tapY - rimY);
   return Math.min(1, distance / rimRadius);
 }
+
+export function hoopImpactPointFromTap(
+  tapX: number,
+  tapY: number,
+  rimX: number,
+  rimY: number,
+  rimRadius: number,
+) {
+  const dx = tapX - rimX;
+  const dy = tapY - rimY;
+  const distance = Math.hypot(dx, dy);
+  const scale = distance > rimRadius ? rimRadius / distance : 1;
+  return { x: rimX + dx * scale, y: rimY + dy * scale };
+}

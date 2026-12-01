@@ -14,6 +14,7 @@ import {
   judgeHoopsShot,
   judgeMoleEarly,
   judgeMoleTap,
+  hoopImpactPointFromTap,
   maximumHoopsPayout,
   maximumMolePayout,
   moleHiddenWindow,
@@ -198,6 +199,12 @@ test("releaseOffsetFromTap maps rim distance to the honest painted scale", () =>
   assert.equal(releaseOffsetFromTap(3, 4, 0, 0, 5), 1);
   assert.equal(releaseOffsetFromTap(1.5, 2, 0, 0, 5), 0.5);
   assert.equal(releaseOffsetFromTap(10, 0, 0, 0, 5), 1, "far taps clamp at the painted edge");
+});
+
+test("hoop impact point follows the tap and clamps at the painted rim", () => {
+  assert.deepEqual(hoopImpactPointFromTap(3, 4, 0, 0, 5), { x: 3, y: 4 });
+  assert.deepEqual(hoopImpactPointFromTap(10, 0, 0, 0, 5), { x: 5, y: 0 });
+  assert.deepEqual(hoopImpactPointFromTap(11, 22, 10, 20, 5), { x: 11, y: 22 });
 });
 
 function round2(value: number) {
