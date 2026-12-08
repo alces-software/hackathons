@@ -1,0 +1,4 @@
+#!/bin/bash
+# qu — run quota_usage with this machine's lab jump host.
+# Override with QM_JUMP=<user@host> env if your hop differs.
+QM_JUMP="${QM_JUMP:-rnd@10.151.0.208}" exec ruby "$(dirname "$0")/quota_usage" "$@"

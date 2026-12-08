@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Fake `sacct` — serves the subset the sacct API/reporter actually call.
+
+Supported shapes (values from data/jobs.csv):
+  sacct -X -u NAME -S DATE -E DATE [-n] [-P] -o Submit
+  -o Start,End,Planned | JobID,NNodes,NCPUS,Ntasks,Nodelist
+  | Partition | JobID,TotalCPU,Elapsed,AllocCPUS | JobID,ReqMem,MaxRSS
+
+Rows are date-filtered on SUBMIT (-S..-E inclusive). `.batch` job steps are
+appended for the efficiency queries (the API's parser expects them).
+"""
+import csv
+import datetime
+import os
+import pathlib
+import re
+import sys
+
+DATA = pathlib.Path(__file__).resolve().parent.parent / "data" / "jobs.csv"
+
+
+def load_rows():
+    with DATA.open() as f:
+        return list(csv.DictReader(f))
+
+
+def opt_val(args, flag):
+    if flag in args:
+        return args[args.index(flag) + 1]
+    return None
+
+
+def day(s):
+    return s[:10]
+
+
+def main(argv):
+    user = opt_val(argv, "-u")
+    start = opt_val(argv, "-S")
+    end = opt_val(argv, "-E")
+    no_header = "-n" in argv
+    pipe = "-P" in argv
+    keep_x = "-X" in argv
+    oi = argv.index("-o") if "-o" in argv else -1
+    cols = [c.strip() for c in argv[oi + 1].split(",")] if oi != -1 else []
+
+    rows = load_rows()
+    sel = []
+    for r in rows:
+        if user and r["user"] != user:
+            continue
+        d = day(r["submit"])
+        if start and d < start:
+            continue
+        if end and d > end:
+            continue
+        sel.append(r)
+
+    if oi == -1:
+        sys.exit(0)
+
+    cols_joined = ",".join(cols)
+    sep = "|" if pipe else None
+
+    def out(rowvals, header):
+        body = [sep.join(map(str, rowvals))] if sep else [str(rowvals)]
+        lines = ([] if no_header else [sep.join(header) if sep else None]) + body
+        return "\n".join(x for x in lines if x is not None) + "\n"
+
+    if cols_joined == "Submit":
+        sys.stdout.write("\n".join(r["submit"] for r in sel) + "\n")
+    elif cols_joined == "Start,End,Planned":
+        lines = (["Start|End|Planned"] if not no_header else []) + [
+            f"{r['start']}|{r['end'] if r['end'] != 'Unknown' else ''}|{r['planned']}" for r in sel
+        ]
+        sys.stdout.write("\n".join(lines) + "\n")
+    elif cols_joined == "JobID,NNodes,NCPUS,Ntasks,Nodelist":
+        lines = ["JobID|NNodes|NCPUS|Ntasks|Nodelist"] + [
+            f"{i}|{r['nnodes']}|{r['ncpus']}|{r['ntasks']}|{r['nodelist']}" for i, r in enumerate(sel, 1)
+        ]
+        sys.stdout.write("\n".join(lines) + "\n")
+    elif cols_joined == "Partition":
+        lines = ["Partition"] + [r["partition"] for r in sel]
+        sys.stdout.write("\n".join(lines) + "\n")
+    elif cols_joined == "JobID,TotalCPU,Elapsed,AllocCPUS":
+        lines = ["JobID|TotalCPU|Elapsed|AllocCPUS"]
+        for i, r in enumerate(sel, 1):
+            # elapsed without end = running; give a plausible partial duration
+            elapsed = r["totalcpu"] if r["end"] == "Unknown" else hmss_from(r)
+            lines.append(f"{i}.batch|{r['totalcpu']}|{elapsed}|{r['ncpus']}")
+        sys.stdout.write("\n".join(lines) + "\n")
+    elif cols_joined == "JobID,ReqMem,MaxRSS":
+        lines = ["JobID|ReqMem|MaxRSS"]
+        for i, r in enumerate(sel, 1):
+            lines.append(f"{i}.batch|{r['reqmem']}|{r['maxrss']}")
+        sys.stdout.write("\n".join(lines) + "\n")
+    elif cols_joined == "JobID,User,Partition,State,Submit,Start,End,Elapsed,Planned,AllocCPUs,TotalCPU,ReqMem,MaxRSS,ExitCode":
+        hdr = cols_joined.replace(",", "|")
+        lines = [] if no_header else [hdr]
+        for r in sel:
+            running = r["end"] == "Unknown"
+            state = "RUNNING" if running else "COMPLETED"
+            elapsed = hmss_from(r) if running else hmss_delta(r)
+            lines.append("|".join([
+                r["user"][:4] + str(abs(hash(r["submit"])) % 100000),
+                r["user"], r["partition"], state, r["submit"], r["start"],
+                r["end"] if not running else "Unknown", elapsed, r["planned"],
+                r["ncpus"], r["totalcpu"], r["reqmem"], r["maxrss"], "0:0",
+            ]))
+        sys.stdout.write("\n".join(lines) + "\n")
+    else:
+        # passthrough header so callers that count lines stay sane
+        header = sep.join(cols) if sep else None
+        sys.stdout.write(((header + "\n") if header else "") + "\n")
+
+
+def hmss_delta(r):
+    try:
+        s0 = datetime.datetime.strptime(r["start"], "%Y-%m-%dT%H:%M:%S")
+        e0 = datetime.datetime.strptime(r["end"], "%Y-%m-%dT%H:%M:%S")
+        return hmss_fmt(e0 - s0)
+    except Exception:
+        return "01:00:00"
+
+
+def hmss_from(r):
+    try:
+        d = datetime.datetime.strptime(r["start"], "%Y-%m-%dT%H:%M:%S")
+        e = datetime.datetime.now()
+        return hmss_fmt(e - d)
+    except Exception:
+        return "01:00:00"
+
+
+def hmss_fmt(td):
+    s = int(td.total_seconds())
+    return f"{s//3600:02d}:{(s%3600)//60:02d}:{s%60:02d}"
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
