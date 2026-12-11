@@ -17,6 +17,13 @@ const cabinets = [
     description: "Buy in for thirty seconds and five balls. Tap the drifting rim — a rim tap prints 16% of your buy-in, a clean swish prints 35%.",
     href: "/basketball",
   },
+  {
+    name: "Car Match",
+    icon: "🚗",
+    accent: "from-red-300 to-rose-600",
+    description: "Tap three of a colour out of the hard jam lot before the run-out fills — 72 cars, half face-down, eight-deep hidden queues. Clearing pays 2.4× clean, 1.7× after one power-up, 0.85× after both.",
+    href: "/car-match",
+  },
 ];
 
 export default function Arcade() {
