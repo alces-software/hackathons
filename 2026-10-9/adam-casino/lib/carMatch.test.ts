@@ -101,16 +101,20 @@ test("dealt lots are structurally valid and always clearable", () => {
     for (const car of carsIn(lot)) counts.set(car.color, (counts.get(car.color) ?? 0) + 1);
     for (const [color, count] of counts) assert.equal(count % 3, 0, `colour ${color} has ${count}`);
     for (const color of counts.keys()) assert.ok(color >= 0 && color < PAINTS.length);
-    // Difficulty knobs: 72 cars, every tunnel queue eight deep, and roughly
-    // half the visible cars start face-down.
+    // Difficulty knobs: 84 cars, every tunnel queue twelve deep, and roughly
+    // half the face-down-eligible cars start face-down. Tunnel-queue cars are
+    // hidden by the tunnel itself and never flagged, so the visible rate must
+    // be judged over the bays that CAN be face-down (everything except the
+    // tunnel feed queues), not the whole lot.
+    const bays = carsIn(lot.filter((c) => c.type === "floor" && c.feed !== "tunnel") as Cell[]);
     assert.ok(carsIn(lot).length % 3 === 0, `car total ${carsIn(lot).length} is not a multiple of 3`);
-    assert.ok(carsIn(lot).length >= 66, `only ${carsIn(lot).length} cars dealt`);
+    assert.ok(carsIn(lot).length >= 78, `only ${carsIn(lot).length} cars dealt`);
     for (const cell of lot) {
       if (cell.type === "floor" && cell.feed === "tunnel") assert.equal(cell.cars.length, TUNNEL_DEPTH);
     }
-    const plain = carsIn(lot).filter((car) => !car.mystery).length;
-    assert.ok(plain >= carsIn(lot).length * 0.25, `mystery rate too high: ${plain}/${carsIn(lot).length} visible`);
-    assert.ok(plain <= carsIn(lot).length * 0.75, `mystery rate too low: ${plain}/${carsIn(lot).length} visible`);
+    const plain = bays.filter((car) => !car.mystery).length;
+    assert.ok(plain >= bays.length * 0.3, `mystery rate too high: ${plain}/${bays.length} bays visible`);
+    assert.ok(plain <= bays.length * 0.7, `mystery rate too low: ${plain}/${bays.length} bays visible`);
   }
 });
 

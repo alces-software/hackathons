@@ -19,11 +19,11 @@ export function carMatchMultiple(boosterCount: number) {
 export const PAINTS = ["#ff4d5e", "#2f8cff", "#ffc928", "#32c56b", "#a45cff", "#ff8a2a", "#ff6fc4", "#19c7d4"];
 export const maximumCarMatchPayout = (stake: number) => round2(stake * CLEAN_MULTIPLE);
 
-// Difficulty: three hidden tunnel queues, eight cars deep, and half of the
+// Difficulty: three hidden tunnel queues, twelve cars deep, and half of the
 // visible cars start face-down until their bay is reachable. Layout totals
-// 72 cars (42 plain + 2×3 lift + 3×8 tunnel feed) = 24 exact triples.
+// 84 cars (42 plain + 2×3 lift + 3×12 tunnel feed) = 28 exact triples.
 export const TUNNELS = 3;
-export const TUNNEL_DEPTH = 8;
+export const TUNNEL_DEPTH = 12;
 export const MYSTERY_RATE = 0.5;
 
 export type Car = { color: number; mystery: boolean };

@@ -21,7 +21,7 @@ const cabinets = [
     name: "Car Match",
     icon: "🚗",
     accent: "from-red-300 to-rose-600",
-    description: "Tap three of a colour out of the hard jam lot before the run-out fills — 72 cars, half face-down, eight-deep hidden queues. Clearing pays 2.4× clean, 1.7× after one power-up, 0.85× after both.",
+    description: "Tap three of a colour out of the hard jam lot before the run-out fills — 84 cars, half face-down, twelve-deep hidden queues. Clearing pays 2.4× clean, 1.7× after one power-up, 0.85× after both.",
     href: "/car-match",
   },
 ];
