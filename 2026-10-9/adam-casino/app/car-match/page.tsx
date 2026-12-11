@@ -192,26 +192,36 @@ export default function CarMatchPage() {
     else if (!carsIn(next.lot).length && !next.tray.length) void finish(true, payMultiple);
   }
 
-  /** Hops a copy of the car from its bay into the slot. */
-  async function fly(from: Element, to: Element) {
-    const a = from.getBoundingClientRect();
-    const b = to.getBoundingClientRect();
-    const ghost = from.cloneNode(true) as SVGElement;
-    ghost.classList.add("jg-fly");
-    Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
-    document.body.appendChild(ghost);
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    await ghost.animate(
-      [
-        { transform: "translate(0, 0) scale(1)" },
-        { transform: `translate(${dx * 0.35}px, ${dy * 0.3 - 45}px) scale(1.4) rotate(${dx > 0 ? 12 : -12}deg)`, offset: 0.4 },
-        { transform: `translate(${dx}px, ${dy}px) scale(1)` },
-      ],
-      { duration: still ? 0 : 420, easing: "cubic-bezier(.45,.05,.35,1)", fill: "forwards" },
-    ).finished;
-    ghost.remove();
+  /** Hops a copy of the car from its bay into the slot. Cosmetic only. */
+  async function fly(from: Element, to: Element | null) {
+    try {
+      if (!to) return;
+      const a = from.getBoundingClientRect();
+      const b = to.getBoundingClientRect();
+      const ghost = from.cloneNode(true) as SVGElement;
+      ghost.classList.add("jg-fly");
+      Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
+      document.body.appendChild(ghost);
+      const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+      const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const anim = ghost.animate(
+        [
+          { transform: "translate(0, 0) scale(1)" },
+          { transform: `translate(${dx * 0.35}px, ${dy * 0.3 - 45}px) scale(1.4) rotate(${dx > 0 ? 12 : -12}deg)`, offset: 0.4 },
+          { transform: `translate(${dx}px, ${dy}px) scale(1)` },
+        ],
+        { duration: still ? 0 : 420, easing: "cubic-bezier(.45,.05,.35,1)", fill: "forwards" },
+      );
+      // Wait on a plain timer, never on .finished: a cancelled or replaced
+      // animation rejects that promise, which used to strand the ghost clone
+      // mid-flight and wedge the whole tap flow behind the lock.
+      await new Promise((resolve) => setTimeout(resolve, still ? 0 : 420));
+      anim.cancel();
+      ghost.remove();
+    } catch {
+      // The flight is decoration: never let it break the round.
+    }
   }
 
   async function tapCar(i: number, button: HTMLElement) {
@@ -228,18 +238,32 @@ export default function CarMatchPage() {
     gap.splice(at, 0, -1); // neighbours shuffle over to make room
     setFx({});
     setGame({ lot, tray: gap });
-    await fly(art, slotRefs.current[at]!);
-    const filled = gap.map((c) => (c < 0 ? color : c));
-    setGame({ lot, tray: filled });
-    setFx({ land: at });
-    if (filled.filter((c) => c === color).length >= 3) {
-      await new Promise((resolve) => setTimeout(resolve, 280));
-      setFx({ clear: color });
-      await new Promise((resolve) => setTimeout(resolve, 340));
-      setFx({});
+    let settled = false;
+    try {
+      await fly(art, slotRefs.current[at] ?? null);
+      const filled = gap.map((c) => (c < 0 ? color : c));
+      setGame({ lot, tray: filled });
+      setFx({ land: at });
+      const cleared = filled.filter((c) => c === color).length >= 3;
+      if (cleared) {
+        await new Promise((resolve) => setTimeout(resolve, 280));
+        setFx({ clear: color });
+        await new Promise((resolve) => setTimeout(resolve, 340));
+        setFx({});
+      }
+      settled = true;
+      // Drive off from the tray we actually rendered, never the stale closure.
+      apply({ lot, tray: cleared ? filled.filter((c) => c !== color) : filled });
+    } catch {
+      // An interrupted tap must never wedge the round or strand a phantom car:
+      // settle from the pre-tap tray, which erases the reserved slot instead.
+      if (!settled) {
+        setFx({});
+        apply({ lot, tray: park(game.tray, color) });
+      }
+    } finally {
+      lockRef.current = false;
     }
-    apply({ lot, tray: park(game.tray, color) });
-    lockRef.current = false;
   }
 
   const canUse = (name: Booster) => playing && !!game && !used.includes(name);
