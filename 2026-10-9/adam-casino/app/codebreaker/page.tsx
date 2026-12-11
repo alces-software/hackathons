@@ -297,7 +297,8 @@ export default function Codebreaker() {
               </div>
               <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Payout ladder</p>
-                <table className="mt-2 w-full text-sm">
+                <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-sm">
                   <caption className="sr-only">Payout odds by attempt</caption>
                   <thead>
                     <tr className="text-xs text-sky-100/45"><th scope="col" className="py-1 text-left font-semibold">Crack on</th><th scope="col" className="text-right font-semibold">Odds</th><th scope="col" className="text-right font-semibold">Profit</th></tr>
@@ -317,6 +318,7 @@ export default function Codebreaker() {
                     })}
                   </tbody>
                 </table>
+                </div>
                 <p className="mt-2 text-xs text-sky-100/45">A win also returns the stake; a lockout pays nothing. A first-attempt crack returns {maximumCodebreakerReturn(previewStake).toFixed(2)} in total.</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">

@@ -334,7 +334,8 @@ export default function LodgeLottery() {
               </div>
               <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Prize ladder</p>
-                <table className="mt-2 w-full text-sm">
+                <div className="mt-2 max-w-full overflow-x-auto">
+                <table className="w-full text-sm">
                   <caption className="sr-only">Prize for two and three matching panels</caption>
                   <thead><tr className="text-xs text-sky-100/45"><th scope="col" className="py-1 pl-2 text-left font-semibold whitespace-nowrap">Symbol</th><th scope="col" className="px-2 py-1 text-right font-semibold whitespace-nowrap">2 match</th><th scope="col" className="py-1 pr-2 text-right font-semibold whitespace-nowrap">3 match</th></tr></thead>
                   <tbody>
@@ -342,14 +343,15 @@ export default function LodgeLottery() {
                       const symbol = SYMBOLS.find((entry) => entry.id === id) as (typeof SYMBOLS)[number];
                       return (
                         <tr key={symbol.id} className={`border-t border-white/5 ${symbol.wild ? "text-amber-200" : "text-sky-100/70"}`}>
-                          <td className="py-1 pl-2 text-left whitespace-nowrap"><span aria-hidden="true">{symbol.emoji}</span> {symbol.id}{symbol.wild && <span className="ml-1 text-[10px] font-black uppercase tracking-wider opacity-80">wild</span>}</td>
-                          <td className="py-1 px-2 text-right whitespace-nowrap tabular-nums">{fmtX(pairPayout(symbol))}{symbol.id === "log" && <span className="ml-1 text-[10px] font-bold opacity-60">consolation</span>}</td>
-                          <td className="py-1 pr-2 text-right whitespace-nowrap tabular-nums">{fmtX(triplePayout(symbol))}</td>
+                          <td className="py-1 pl-1.5 text-left whitespace-nowrap"><span aria-hidden="true">{symbol.emoji}</span> {symbol.id}{symbol.wild && <span className="ml-1 text-[10px] font-black uppercase tracking-wider opacity-80">wild</span>}</td>
+                          <td className="py-1 px-1.5 text-right whitespace-nowrap tabular-nums">{fmtX(pairPayout(symbol))}{symbol.id === "log" && <span className="ml-1 text-[9px] font-bold opacity-60">listed</span>}</td>
+                          <td className="py-1 pr-1.5 text-right whitespace-nowrap tabular-nums">{fmtX(triplePayout(symbol))}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+                </div>
                 <p className="mt-2 text-xs text-sky-100/45">Two of a kind always returns at least your stake; three pays the full stated prize. The log is the consolation tier — it pays its listed value even below the stake.</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4"><p className="text-xs font-bold uppercase tracking-wider text-sky-100/55">How it works</p><p className="mt-2 text-sm leading-6 text-sky-100/65">Buy a ticket and scratch the foil (drag, or use &quot;Scratch it all&quot;). Two cherries are the base win — any other pair pays its symbol&apos;s listed value, never less than your stake back — and three of a kind pays the full stated prize. The moose is wild: it joins a real pair to complete it, two moose pay 2× and three moose pay 3× your bet. Exactly 1 in 3.48 tickets wins (expected return about {(returnToPlayerShare * 100).toFixed(1)}%). The log is the consolation tier — listed, but below break-even. And one ticket in a thousand has a third panel you won&apos;t see coming: it covers the screen shortly after and it keeps your stake. Click to clear it.</p></div>
