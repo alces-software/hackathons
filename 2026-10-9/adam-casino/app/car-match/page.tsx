@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { bankingLoss, bankingPayout, bankingReturn, bankingStake, syncBankingBalance, useBankingBalance } from "../../lib/banking";
 import { browserRng, round2 } from "../../lib/arcade";
-import { CAR_MATCH_MAX_BET, CAR_MATCH_PAYOUT_LADDER, COLS, PAINTS, TRAY_SIZE, carMatchMultiple, dealLot, neighbours, openCells, type Car, type Cell } from "../../lib/carMatch";
+import { CAR_MATCH_MAX_BET, CAR_MATCH_PAYOUT_LADDER, COLS, PAINTS, TRAY_SIZE, carMatchMultiple, dealLot, neighbours, normalizeTray, openCells, type Car, type Cell } from "../../lib/carMatch";
 
 type Booster = "Shuffle" | "Magnet";
 type Game = { lot: Cell[]; tray: number[] };
@@ -187,6 +187,10 @@ export default function CarMatchPage() {
   }
 
   function apply(next: Game, payMultiple = multiple) {
+    // Safety net for the reported "three in the bank won't clear" bug:
+    // however a settle or stale closure reached here, a completed match is
+    // always driven off before the tray is shown or judged for a loss.
+    next = { ...next, tray: normalizeTray(next.tray) };
     setGame(next);
     if (next.tray.length >= TRAY_SIZE) void finish(false);
     else if (!carsIn(next.lot).length && !next.tray.length) void finish(true, payMultiple);
