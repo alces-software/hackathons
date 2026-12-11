@@ -14,6 +14,8 @@ const games = [  { name: "Blackjack", description: "Beat the dealer and get as c
   { name: "Connect 4", description: "Drop discs and line up four — solo against the dealer or head-to-head.", icon: "🔴", accent: "from-rose-300 to-amber-500", href: "/connect4" },
   { name: "Texas Hold 'em", description: "Eight seats, one 520-card shoe. Blinds, bet, call, fold — or face the Bank.", icon: "♠", accent: "from-emerald-300 to-green-600", href: "/poker" },
   { name: "8-Ball Pool", description: "Pocket your group, clear the table, and sink the 8 ball against the dealer or a friend.", icon: "🎱", accent: "from-emerald-300 to-lime-600", href: "/pool" },
+  { name: "Code Breaker", description: "Crack the vault's 4-digit hex code in five tries — the later you crack it, the shorter the odds, and a lockout pays nothing.", icon: "🔐", accent: "from-purple-300 to-indigo-600", href: "/codebreaker" },
+  { name: "Moose Pachinko", description: "Buy a volley of 10-cent steel balls, fire them through the pin lattice, and let the antlers pay.", icon: "🌰", accent: "from-yellow-300 to-amber-600", href: "/pachinko" },
   { name: "Alces Arcade", description: "Skill-style cabinets — whack the moles, sink the hoops, print tickets.", icon: "🕹️", accent: "from-orange-300 to-amber-600", href: "/arcade" },
 ];
 

@@ -78,8 +78,10 @@ function slotStyle(multiplier: number) {
 
 export default function Plinko() {
   const MAX_BET = 100;
+  const MIN_BET = 0.1;
   const [balance, setBalance] = useBankingBalance();
-  const [bet, setBet] = useState(25);
+  const [betText, setBetText] = useState("25");
+  const bet = Number(betText.replace(",", ".")) || 0;
   const [message, setMessage] = useState("Choose a stake and drop a chip.");
   const [net, setNet] = useState(0);
   const [history, setHistory] = useState<{ id: number; multiplier: number }[]>([]);
@@ -121,8 +123,8 @@ export default function Plinko() {
   }
 
   async function drop(count: number) {
-    if (bet < 5 || bet > MAX_BET || bet * count > balance) {
-      setMessage(bet < 5 ? "The minimum bet is 5 moose bucks per chip." : bet > MAX_BET ? `The table limit is ${MAX_BET} moose bucks per chip.` : count > 1 ? "Not enough balance to drop that many chips." : "Choose a bet within your available balance.");
+    if (bet < MIN_BET || bet > MAX_BET || Math.abs(bet * 100 - Math.round(bet * 100)) > 1e-9 || bet * count > balance) {
+      setMessage(bet < MIN_BET ? "The minimum bet is 0.10 moose bucks (10 moose cents) per chip." : bet > MAX_BET ? `The table limit is ${MAX_BET} moose bucks per chip.` : Math.abs(bet * 100 - Math.round(bet * 100)) > 1e-9 ? "Use whole moose cents (multiples of 0.01) per chip." : count > 1 ? "Not enough balance to drop that many chips." : "Choose a bet within your available balance.");
       return;
     }
     try {
@@ -211,7 +213,7 @@ export default function Plinko() {
               <p className="mt-5 min-h-6 text-center text-sm font-semibold text-sky-100" aria-live="polite">{message}</p>
             </div>
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4"><label htmlFor="plinko-bet" className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Bet per chip</label><div className="mt-2 flex items-center gap-2"><input id="plinko-bet" type="number" min="5" max={MAX_BET} value={bet || ""} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setBet(Number(event.target.value) || 0)} className="w-full rounded-lg border border-sky-200/20 bg-slate-900 px-3 py-2 text-lg font-bold text-white outline-none focus:border-sky-400" /><span className="text-sm text-sky-100/65">moose bucks</span></div><p className="mt-2 text-xs text-sky-100/45">Table limit: 5–{MAX_BET} moose bucks per chip</p></div>
+              <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4"><label htmlFor="plinko-bet" className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Bet per chip</label><div className="mt-2 flex items-center gap-2"><input id="plinko-bet" type="number" min="0.1" step="0.1" max={MAX_BET} value={betText.replace(",", ".") || ""} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setBetText(event.target.value)} className="w-full rounded-lg border border-sky-200/20 bg-slate-900 px-3 py-2 text-lg font-bold text-white outline-none focus:border-sky-400" /><span className="text-sm text-sky-100/65">moose bucks</span></div><p className="mt-2 text-xs text-sky-100/45">Table limit: 0.10–{MAX_BET} moose bucks per chip</p><div className="mt-2 grid grid-cols-3 gap-2">{[["10¢", "0.1"], ["50¢", "0.5"], ["1 buck", "1"]].map(([label, value]) => <button key={label} onClick={() => setBetText(value)} className="rounded-lg border border-white/15 py-1.5 text-xs font-semibold text-sky-100/80 hover:bg-white/10">{label}</button>)}</div></div>
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => drop(1)} className="col-span-2 rounded-xl bg-sky-400 px-4 py-3 text-sm font-bold text-[#071426] transition active:scale-95 hover:bg-sky-300">Drop chip</button>
                 <button onClick={() => drop(5)} className="rounded-xl border border-sky-300/40 px-4 py-3 text-sm font-semibold text-sky-100 transition active:scale-95 hover:bg-sky-300/10">Drop ×5</button>
