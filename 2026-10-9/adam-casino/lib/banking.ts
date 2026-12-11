@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 
 export type BankingCredentials = { username: string; password: string };
-export type CasinoGame = "roulette" | "crash" | "minesweeper" | "plinko" | "uno" | "blackjack" | "slots" | "coinpusher" | "craps" | "battleships" | "whackamole" | "basketball" | "connect4" | "poker" | "pool8" | "scam" | "carmatch";
-
+export type CasinoGame = "roulette" | "crash" | "minesweeper" | "plinko" | "uno" | "blackjack" | "slots" | "coinpusher" | "craps" | "battleships" | "whackamole" | "basketball" | "connect4" | "poker" | "pool8" | "codebreaker" | "pachinko" | "scratchcards" | "scam" | "carmatch";
 const credentialsKey = "alces-banking-credentials";
 
 export function getStoredBankingCredentials(): BankingCredentials | null {

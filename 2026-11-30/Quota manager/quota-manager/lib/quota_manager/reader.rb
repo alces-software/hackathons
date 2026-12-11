@@ -83,14 +83,14 @@ class QuotaReader
   def all(kind = :user, mount = "/mnt/lustre")
     flag = kind == :user ? "-u" : "-g"
     text = lfs("quota -a #{flag} -n #{mount}")
-    text.lines.reject { |l| l.lstrip.start_with?("#") }.filter_map do |line|
+    text.lines.reject { |l| l.lstrip.start_with?("#") }.map do |line|
       t = line.strip.split(/\s+/)
       next unless t.size == 10 && t[0] == mount
       file_grace = pop_grace([t[9]])
       { subject: t[1], used_kb: t[2].to_i, soft_kb: t[3].to_i, hard_kb: t[4].to_i,
         block_grace: t[5], used_files: t[6].to_i, soft_files: t[7].to_i,
         hard_files: t[8].to_i, file_grace: file_grace }
-    end
+    end.compact
   end
 
   # Per-target queries for one subject. Targets discovered from lfs df
@@ -100,7 +100,7 @@ class QuotaReader
   def targets_of(kind, subject, mount = "/mnt/lustre")
     flag = kind == :user ? "-u" : "-g"
     df = lfs("df -i #{mount}")
-    df.lines.filter_map do |l|
+    df.lines.map do |l|
       md = l.match(/\S+_UUID\s+\S+.*\[(MDT|OST):(\d+)\]/) or next
       type, idx = md[1], md[2]
       out = lfs("quota #{flag} #{subject} -#{type == "MDT" ? "m" : "o"} #{idx} #{mount}")
@@ -111,7 +111,7 @@ class QuotaReader
       { target: "#{type}:#{idx}", used_kb: t[0].to_i, soft_kb: t[1].to_i, hard_kb: t[2].to_i,
         block_grace: t[3], used_files: t[4].to_i, soft_files: t[5].to_i,
         hard_files: t[6].to_i, file_grace: t[7] }
-    end
+    end.compact
   end
 
   # Parse raw `lfs quota` text. Aggregate row = the line naming `mount`;

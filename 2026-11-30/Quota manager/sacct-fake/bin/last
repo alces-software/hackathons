@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Fake `last` — serves the `last [-- user] [-F]` calls the sacct API makes.
+
+Output mimics Linux last -F so API.py's token parsing lands on
+tokens[13]=YEAR, tokens[10]=MONTH, tokens[11]=DAY.
+"""
+import pathlib
+import sys
+
+DATA = pathlib.Path(__file__).resolve().parent.parent / "data" / "logins.txt"
+
+
+def main(argv):
+    # the API calls: ["last", "--", user, "-F"]; be permissive
+    users = [a for a in argv if not a.startswith("-") and a != "--"]
+    lines = [line for line in DATA.read_text().splitlines() if line.strip()]
+
+    if not users:
+        sys.stdout.write("\n".join(lines) + "\n")
+        return
+    user = users[0]
+    matching = [l for l in lines if l.startswith(user + " ")]
+    if not matching:
+        sys.stdout.write("wtmp begins Mon Jan  1 00:00:00 2026\n")
+        return
+    sys.stdout.write("\n".join(matching) + "\n")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

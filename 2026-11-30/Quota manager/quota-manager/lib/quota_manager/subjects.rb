@@ -21,17 +21,22 @@ module QuotaManager
     def list(kind, limit: nil)
       db = kind == :user ? "passwd" : "group"
       raw = @reader.run("getent #{db} | cut -d: -f1,3")
-      parsed = raw.lines.filter_map do |l|
+      parsed = raw.lines.map do |l|
         name, id = l.strip.split(":", 2)
         next if name.nil? || name.empty? || id.nil?
         id = id[/\d+/].to_i
         next if id < MIN_SYSTEM_ID
         { name: name, id: id }
-      end
+      end.compact
       limit ? parsed.take(limit.to_i) : parsed
     end
 
-    def users(**kw)   = list(:user, **kw)
-    def groups(**kw)  = list(:group, **kw)
+    def users(**kw)
+      list(:user, **kw)
+    end
+
+    def groups(**kw)
+      list(:group, **kw)
+    end
   end
 end

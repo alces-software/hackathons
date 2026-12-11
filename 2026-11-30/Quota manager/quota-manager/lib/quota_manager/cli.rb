@@ -94,8 +94,12 @@ module QuotaManager
           end
         end
 
-        def fmt_limit(v) = v.to_i.positive? ? v.to_i.to_s : "none"
-        def fmt_grace(g) = g.to_s.start_with?("[") ? g : "-"
+        def fmt_limit(v)
+          v.to_i.positive? ? v.to_i.to_s : "none"
+        end
+        def fmt_grace(g)
+          g.to_s.start_with?("[") ? g : "-"
+        end
       end
 
       # Show one subject's quota (blocks + files + per-target rows).
