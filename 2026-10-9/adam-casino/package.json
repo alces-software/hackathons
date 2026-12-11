@@ -15,6 +15,7 @@
     "test:poker": "POKER_ROOMS_FILE=.data/test-poker-rooms.json node --experimental-strip-types --test lib/pokerCore.test.ts lib/pokerMultiplayer.test.ts lib/pokerLocal.test.ts",
     "test:blackjack": "BLACKJACK_ROOMS_FILE=.data/test-bj-rooms.json node --experimental-strip-types --test lib/blackjackMultiplayer.test.ts",
     "test:pool8": "POOL8_ROOMS_FILE=.data/test-pool8-rooms.json node --experimental-strip-types --test lib/pool8.test.ts lib/pool8Multiplayer.test.ts",
+    "test:scam": "node --experimental-strip-types --test lib/scam.test.ts",
     "test:arcade": "node --experimental-strip-types --test lib/arcade.test.ts"
   },
   "dependencies": {

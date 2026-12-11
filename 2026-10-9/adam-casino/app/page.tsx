@@ -14,6 +14,7 @@ const games = [  { name: "Blackjack", description: "Beat the dealer and get as c
   { name: "Connect 4", description: "Drop discs and line up four — solo against the dealer or head-to-head.", icon: "🔴", accent: "from-rose-300 to-amber-500", href: "/connect4" },
   { name: "Texas Hold 'em", description: "Eight seats, one 520-card shoe. Blinds, bet, call, fold — or face the Bank.", icon: "♠", accent: "from-emerald-300 to-green-600", href: "/poker" },
   { name: "8-Ball Pool", description: "Pocket your group, clear the table, and sink the 8 ball against the dealer or a friend.", icon: "🎱", accent: "from-emerald-300 to-lime-600", href: "/pool" },
+  { name: "Scam or Not", description: "An inbox full of too-good-to-be-true offers. Take the deal and pray — or walk away and still pay a fee.", icon: "📬", accent: "from-amber-300 to-orange-600", href: "/scam" },
   { name: "Alces Arcade", description: "Skill-style cabinets — whack the moles, sink the hoops, print tickets.", icon: "🕹️", accent: "from-orange-300 to-amber-600", href: "/arcade" },
 ];
 
