@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BALL_PRICE,
+  MAX_BALL_PRICE,
   MAX_BALLS,
   POCKET_COUNT,
   SLOT_MULTIPLIERS,
@@ -12,6 +13,7 @@ import {
   pocketDistribution,
   returnToPlayer,
   swallowFrequency,
+  validateBallPrice,
   volleyReturn,
   volleyStake,
   winFrequency,
@@ -90,17 +92,18 @@ test("buildVolley validates its size in both directions", () => {
   assert.equal(buildVolley(100, lcg(2)).length, 100);
 });
 
-test("volley return multiplies each pocket by the 10 cent ball price", () => {
-  // A seeded volley returns something in range; a hand-fed antler pays 1.60;
-  // a hand-fed drain pays nothing.
+test("volley return scales with the ball price", () => {
+  // A seeded volley returns something in range; a hand-fed antler pays per its
+  // price; a hand-fed drain pays nothing.
   const balls = buildVolley(50, lcg(4));
   assert.equal(balls.length, 50);
-  const returned = volleyReturn(balls);
+  const returned = volleyReturn(balls, BALL_PRICE);
   assert.ok(returned >= 0 && returned <= BALL_PRICE * 16 * 50);
   const singleJackpot = [{ jitter: 2, flips: [], pocket: 1 }];
-  assert.equal(volleyReturn(singleJackpot), 1.6);
+  assert.equal(volleyReturn(singleJackpot, BALL_PRICE), 1.6);
+  assert.equal(volleyReturn(singleJackpot, 100), 1600);
   const emptied = [{ jitter: 0, flips: [], pocket: 6 }];
-  assert.equal(volleyReturn(emptied), 0);
+  assert.equal(volleyReturn(emptied, BALL_PRICE), 0);
 });
 
 test("batch settlement splits profit and loss without double counting", () => {
@@ -112,10 +115,26 @@ test("batch settlement splits profit and loss without double counting", () => {
 });
 
 test("stake helpers round cleanly for the banking route", () => {
-  assert.equal(volleyStake(10), 1);
-  assert.equal(volleyStake(25), 2.5);
-  assert.equal(volleyStake(100), 10);
-  assert.equal(volleyStake(7), 0.7);
-  assert.equal(maximumVolleyReturn(10), 160);
+  assert.equal(volleyStake(10, BALL_PRICE), 1);
+  assert.equal(volleyStake(25, BALL_PRICE), 2.5);
+  assert.equal(volleyStake(100, BALL_PRICE), 10);
+  assert.equal(volleyStake(7, BALL_PRICE), 0.7);
+  assert.equal(volleyStake(25, 0.15), 3.75);
+  assert.equal(volleyStake(10, MAX_BALL_PRICE), 1000);
+  assert.equal(volleyStake(100, MAX_BALL_PRICE), 10000);
+  assert.equal(maximumVolleyReturn(1000), 16000);
   assert.equal(maximumVolleyReturn(2.5), 40);
+});
+
+test("ball price validates the full plinko range in whole cents", () => {
+  assert.equal(validateBallPrice(BALL_PRICE), 0.1);
+  assert.equal(validateBallPrice(MAX_BALL_PRICE), 100);
+  assert.equal(validateBallPrice(1), 1);
+  assert.equal(validateBallPrice(2.5), 2.5);
+  assert.throws(() => validateBallPrice(0.09), /between 0.1 and 100/);
+  assert.throws(() => validateBallPrice(0), /between 0.1 and 100/);
+  assert.throws(() => validateBallPrice(100.01), /between 0.1 and 100/);
+  assert.throws(() => validateBallPrice(NaN), /between 0.1 and 100/);
+  assert.throws(() => validateBallPrice(1.005), /whole moose cents/);
+  assert.throws(() => validateBallPrice(0.333), /whole moose cents/);
 });

@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { bankingLoss, bankingPayout, bankingReturn, bankingStake, syncBankingBalance, useBankingBalance } from "../../lib/banking";
 import {
-  BALL_PRICE,
+  MAX_BALL_PRICE,
+  MIN_BALL_PRICE,
   SLOT_MULTIPLIERS,
   batchSettlement,
   buildVolley,
   maximumVolleyReturn,
   returnToPlayer,
   swallowFrequency,
+  validateBallPrice,
   volleyReturn,
   volleyStake,
   type BallPath,
@@ -54,7 +56,7 @@ const returnToPlayerShare = returnToPlayer();
 type Pt = { x: number; y: number };
 type Ball = { id: number; start: number; pocket: number; pts: Pt[]; durs: number[]; total: number; liftFrom: number };
 type Hit = { pocket: number; time: number };
-type Volley = { stake: number; volley: BallPath[]; settleStarted: boolean; settled: boolean };
+type Volley = { stake: number; price: number; volley: BallPath[]; settleStarted: boolean; settled: boolean };
 
 const deg = (angle: number) => (angle * Math.PI) / 180;
 const atPolar = (radius: number, angle: number): Pt => ({ x: CX + radius * Math.sin(deg(angle)), y: CY - radius * Math.cos(deg(angle)) });
@@ -148,7 +150,8 @@ const fmt = (multiplier: number) => `${multiplier}×`;
 export default function Pachinko() {
   const [balance, setBalance] = useBankingBalance();
   const [live, setLive] = useState(false);
-  const [message, setMessage] = useState("Steel balls are 0.10 moose bucks apiece — pull the launcher and let the machine decide.");
+  const [priceText, setPriceText] = useState("0.1");
+  const [message, setMessage] = useState("Steel balls are priced per volley from 10 moose cents — pull the launcher and let the machine decide.");
   const [net, setNet] = useState(0);
   const [fired, setFired] = useState(0);
   const [volleySize, setVolleySize] = useState(0);
@@ -160,6 +163,7 @@ export default function Pachinko() {
   const ballsRef = useRef<Ball[]>([]);
   const volleyRef = useRef<Volley | null>(null);
   const volleySizeRef = useRef(0);
+  const ballPriceRef = useRef(MIN_BALL_PRICE);
   const hitRef = useRef<Hit | null>(null);
   const flashRef = useRef<{ text: string; until: number } | null>(null);
   const returnedRef = useRef(0);
@@ -176,7 +180,7 @@ export default function Pachinko() {
       const pending = volleyRef.current;
       if (pending && !pending.settled && !pending.settleStarted) {
         pending.settled = true;
-        const { profit, loss } = batchSettlement(pending.stake, volleyReturn(pending.volley));
+        const { profit, loss } = batchSettlement(pending.stake, volleyReturn(pending.volley, pending.price));
         bankingReturn(pending.stake).then(() => {
           if (profit > 0) return bankingPayout(profit);
           if (loss > 0) return bankingLoss(loss);
@@ -188,7 +192,7 @@ export default function Pachinko() {
 
   async function settleVolley(info: Volley) {
     info.settleStarted = true;
-    const returnedTotal = volleyReturn(info.volley);
+    const returnedTotal = volleyReturn(info.volley, info.price);
     const jackpots = info.volley.filter((ball) => SLOT_MULTIPLIERS[ball.pocket] >= 16).length;
     const { profit, loss } = batchSettlement(info.stake, returnedTotal);
     try {
@@ -222,13 +226,14 @@ export default function Pachinko() {
       ballsRef.current = ballsRef.current.filter((ball) => now - ball.start < ball.total);
       for (const ball of landed) {
         const multiplier = SLOT_MULTIPLIERS[ball.pocket];
-        returnedRef.current = Number((returnedRef.current + BALL_PRICE * multiplier).toFixed(2));
+        const ballValue = Number((ballPriceRef.current * multiplier).toFixed(2));
+        returnedRef.current = Number((returnedRef.current + ballValue).toFixed(2));
         setReturned(returnedRef.current);
         setFired((current) => current + 1);
         setTallies((current) => current.map((count, index) => (index === ball.pocket ? count + 1 : count)));
         setHistory((current) => [{ id: ball.id, multiplier }, ...current].slice(0, 12));
         hitRef.current = { pocket: ball.pocket, time: now };
-        if (multiplier >= 4) flashRef.current = { text: `${pocketEmojis[ball.pocket]} ${pocketNames[ball.pocket]} — ${fmt(multiplier)} returns ${(BALL_PRICE * multiplier).toFixed(2)}`, until: now + 1400 };
+        if (multiplier >= 4) flashRef.current = { text: `${pocketEmojis[ball.pocket]} ${pocketNames[ball.pocket]} — ${fmt(multiplier)} returns ${ballValue.toFixed(2)}`, until: now + 1400 };
       }
     }
     const pending = volleyRef.current;
@@ -253,7 +258,14 @@ export default function Pachinko() {
   // never in render.
   async function buyVolley(count: number) {
     if (live) return;
-    const stake = volleyStake(count);
+    let price: number;
+    try {
+      price = validateBallPrice(Number(priceText.replace(",", ".")) || 0);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Choose a ball price between 0.1 and 100.");
+      return;
+    }
+    const stake = volleyStake(count, price);
     if (stake > balance) {
       setMessage(`A volley of ${count} balls costs ${stake.toFixed(2)} moose bucks — more than your available balance.`);
       return;
@@ -268,6 +280,7 @@ export default function Pachinko() {
     const speed = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.4 : 1;
     const volley = buildVolley(count, cryptoRng);
     volleySizeRef.current = count;
+    ballPriceRef.current = price;
     returnedRef.current = 0;
     setReturned(0);
     setFired(0);
@@ -275,9 +288,9 @@ export default function Pachinko() {
     setTallies(new Array(13).fill(0));
     setHistory([]);
     setLive(true);
-    setMessage(count > 25 ? `${count} balls loaded — the machine is running...` : `${count} balls loaded — pulling the launcher...`);
+    setMessage(`Firing ${count} balls at ${price.toFixed(2)} — ${count > 25 ? "the machine is running..." : "pulling the launcher..."}`);
     requestAnimationFrame((frameTime) => {
-      volleyRef.current = { stake, volley, settleStarted: false, settled: false };
+      volleyRef.current = { stake, price, volley, settleStarted: false, settled: false };
       ballsRef.current = volley.map((path, index) => {
         nextIdRef.current += 1;
         return buildBall(nextIdRef.current, path, frameTime + index * STAGGER_MS * speed, speed);
@@ -288,6 +301,7 @@ export default function Pachinko() {
 
   const flash = view.hit && view.now - view.hit.time < FLASH_MS ? 1 - (view.now - view.hit.time) / FLASH_MS : 0;
   const inPlay = view.balls.length;
+  const ballPrice = Number(priceText.replace(",", ".")) || 0;
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#071426] text-white">
@@ -297,7 +311,7 @@ export default function Pachinko() {
         <Link href="/" className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Exit to lodge</Link>
       </nav>
       <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10">
-        <div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino game · pachinko parlour</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Moose Pachinko</h1><p className="mt-2 text-sm text-sky-100/65">Steel balls at 0.10 apiece from the front drawer — they sweep the rim past the antler flags, cascade through the pin field, and the machine takes its bite.</p></div>
+        <div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino game · pachinko parlour</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Moose Pachinko</h1><p className="mt-2 text-sm text-sky-100/65">Steel balls from 10 moose cents apiece out of the front drawer — they sweep the rim past the antler flags, cascade through the pin field, and the machine takes its bite.</p></div>
         <section className="rounded-3xl border border-sky-300/20 bg-[#0b2741]/90 p-5 shadow-2xl sm:p-8">
           <div className="mb-6 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-start"><div><p className="text-xs uppercase tracking-wider text-sky-100/65">Banking balance</p><p className="mt-1 text-2xl font-bold text-sky-200">{balance.toFixed(2)} <span className="text-sm font-normal text-sky-100/55">moose bucks</span></p></div><p className="max-w-sm text-sm text-sky-100/55">A volley settles as one banking batch once every ball is pocketed.</p></div>
           <div className="grid gap-8 py-2 lg:grid-cols-[1fr_280px]">
@@ -404,12 +418,23 @@ export default function Pachinko() {
               <p className="mt-5 min-h-6 text-center text-sm font-semibold text-sky-100" aria-live="polite">{message}</p>
             </div>
             <div className="space-y-4">
+              <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
+                <label htmlFor="pachinko-price" className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Ball price</label>
+                <div className="mt-2 flex items-center gap-2">
+                  <input id="pachinko-price" type="number" min="0.1" step="0.1" max={MAX_BALL_PRICE} value={priceText.replace(",", ".") || ""} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setPriceText(event.target.value)} className="w-full rounded-lg border border-sky-200/20 bg-slate-900 px-3 py-2 text-lg font-bold text-white outline-none focus:border-sky-400" />
+                  <span className="text-sm text-sky-100/65">moose bucks</span>
+                </div>
+                <p className="mt-2 text-xs text-sky-100/45">Whole cents from {MIN_BALL_PRICE.toFixed(2)} to {MAX_BALL_PRICE.toFixed(2)} per ball</p>
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {[["10¢", "0.1"], ["1", "1"], ["10", "10"], ["Max", "100"]].map(([label, value]) => <button key={label} onClick={() => setPriceText(value)} className="rounded-lg border border-white/15 py-1.5 text-xs font-semibold text-sky-100/80 hover:bg-white/10">{label}</button>)}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 {[10, 25, 50, 100].map((count) => (
-                  <button key={count} onClick={() => void buyVolley(count)} disabled={live} className="rounded-xl bg-sky-400 px-3 py-3 text-sm font-bold text-[#071426] transition active:scale-95 hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50">Fire {count} · {volleyStake(count).toFixed(2)}</button>
+                  <button key={count} onClick={() => void buyVolley(count)} disabled={live} className="rounded-xl bg-sky-400 px-3 py-3 text-sm font-bold text-[#071426] transition active:scale-95 hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50">Fire {count} · {volleyStake(count, ballPrice).toFixed(2)}</button>
                 ))}
               </div>
-              <p className="text-center text-xs text-sky-100/45">Steel balls at 0.10 moose bucks each · volleys of 10 to 100</p>
+              <p className="text-center text-xs text-sky-100/45">Ball price whole moose cents · volleys of 10 to 100</p>
               <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-sky-100/65">Pocket ladder</p>
                 <table className="mt-2 w-full text-sm">

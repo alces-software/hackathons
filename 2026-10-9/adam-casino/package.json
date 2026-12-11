@@ -17,7 +17,8 @@
     "test:pool8": "POOL8_ROOMS_FILE=.data/test-pool8-rooms.json node --experimental-strip-types --test lib/pool8.test.ts lib/pool8Multiplayer.test.ts",
     "test:arcade": "node --experimental-strip-types --test lib/arcade.test.ts",
     "test:codebreaker": "node --experimental-strip-types --test lib/codebreaker.test.ts",
-    "test:pachinko": "node --experimental-strip-types --test lib/pachinko.test.ts"
+    "test:pachinko": "node --experimental-strip-types --test lib/pachinko.test.ts",
+    "test:scratchcards": "node --experimental-strip-types --test lib/scratchcards.test.ts"
   },
   "dependencies": {
     "next": "^16.4.6",

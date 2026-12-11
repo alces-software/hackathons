@@ -1,5 +1,6 @@
 // Pure moose-pachinko parlour model: no DOM, so it can be Monte-Carlo tested in Node.
-// A volley of steel balls is bought up front at BALL_PRICE per ball. Every ball
+// A volley of steel balls is bought up front at the chosen ball price (0.10 to
+// 100 moose bucks). Every ball
 // fires into a lattice of PEG_ROWS peg rows (with a wobbling launcher and a
 // 50/50 bounce at every peg) and settles into one of 13 pockets: the two rail
 // pockets and the centre drain pay nothing, the near-centre nibbles pay back
@@ -8,6 +9,8 @@
 // the animation is cut short.
 
 export const BALL_PRICE = 0.1;
+export const MIN_BALL_PRICE = BALL_PRICE;
+export const MAX_BALL_PRICE = 100;
 export const MAX_BALLS = 100;
 export const PEG_ROWS = 12;
 export const POCKET_COUNT = 13;
@@ -89,6 +92,21 @@ export function fireBall(rng: PachinkoRng): BallPath {
   return { jitter, flips, pocket: Math.max(0, Math.min(POCKET_COUNT - 1, jitter + rights)) };
 }
 
+/**
+ * Per-ball price, 10 moose cents up to the plinko table max, in whole cents.
+ * Every pocket return and volley stake scales with it; the odds do not.
+ */
+export function validateBallPrice(price: number): number {
+  const rounded = round2(price);
+  if (!Number.isFinite(rounded) || rounded < MIN_BALL_PRICE || rounded > MAX_BALL_PRICE) {
+    throw new Error(`Ball price must be between ${MIN_BALL_PRICE} and ${MAX_BALL_PRICE} moose bucks.`);
+  }
+  if (Math.abs(price - rounded) > 1e-9) {
+    throw new Error("Price balls in whole moose cents.");
+  }
+  return rounded;
+}
+
 export function buildVolley(count: number, rng: PachinkoRng): BallPath[] {
   if (!Number.isInteger(count) || count < 1 || count > MAX_BALLS) {
     throw new Error(`A volley holds between 1 and ${MAX_BALLS} balls.`);
@@ -96,9 +114,9 @@ export function buildVolley(count: number, rng: PachinkoRng): BallPath[] {
   return Array.from({ length: count }, () => fireBall(rng));
 }
 
-/** Total moose bucks a pre-decided volley returns (0 if every ball is swallowed). */
-export function volleyReturn(volley: BallPath[]): number {
-  return round2(volley.reduce((sum, ball) => sum + BALL_PRICE * SLOT_MULTIPLIERS[ball.pocket], 0));
+/** Total moose bucks a pre-decided volley returns at the given ball price. */
+export function volleyReturn(volley: BallPath[], ballPrice: number): number {
+  return round2(volley.reduce((sum, ball) => sum + ballPrice * SLOT_MULTIPLIERS[ball.pocket], 0));
 }
 
 /**
@@ -116,4 +134,4 @@ export function maximumVolleyReturn(stake: number): number {
   return round2(stake * MAX_POCKET_MULTIPLIER);
 }
 
-export const volleyStake = (count: number) => round2(count * BALL_PRICE);
+export const volleyStake = (count: number, ballPrice: number) => round2(count * ballPrice);
