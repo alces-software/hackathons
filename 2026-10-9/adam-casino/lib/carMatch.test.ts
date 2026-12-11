@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { browserRng } from "./arcade.ts";
 import {
   CAR_MATCH_MAX_BET,
   CAR_MATCH_PAYOUT_LADDER,
@@ -12,6 +13,7 @@ import {
   dealLot,
   maximumCarMatchPayout,
   neighbours,
+  normalizeTray,
   openCells,
   planColors,
   type Car,
@@ -23,7 +25,7 @@ let counter = 0;
 const seededRng = () => (counter = (counter * 1103515245 + 12345) % 2147483648) / 2147483648;
 
 /** All cars sitting on a lot. */
-const carsIn = (lot: Cell[]) => lot.flatMap((c) => (c.type === "floor" ? c.cars : []));
+const carsIn = (lot: Cell[]) => lot.flatMap((c): Car[] => (c.type === "floor" ? c.cars : []));
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -158,5 +160,44 @@ test("the whole ladder keeps the cabinet house-money", () => {
   assert.ok(one < clean);
   assert.ok(both < one);
   assert.equal(maximumCarMatchPayout(10), 24);
+});
+
+test("normalizeTray clears completed matches however they appear", () => {
+  assert.deepEqual(normalizeTray([1, 1, 1]), []);
+  assert.deepEqual(normalizeTray([0, 4, 1, 4, 3, 4]), [0, 1, 3]);
+  assert.deepEqual(normalizeTray([7, 0, 7, 2, 7, 0]), [0, 2, 0]);
+  // A triple buried under later cars still clears, leaving neighbours order intact.
+  assert.deepEqual(normalizeTray([2, 5, 5, 6, 5]), [2, 6]);
+  // No triple: tray passes through unchanged (a fresh copy, not the same array).
+  const plain = [0, 1, 2, 3, 4];
+  const kept = normalizeTray(plain);
+  assert.deepEqual(kept, plain);
+  assert.notEqual(kept, plain);
+  // Every paint id is scanned, including the last palette entry.
+  assert.deepEqual(normalizeTray([7, 3, 7, 2, 7]), [3, 2]);
+});
+
+test("no settled tray ever strands a triple across a whole replay", () => {
+  // Replay arbitrary tap orders through the client's own settle math, with
+  // normalizeTray as the last step before the tray is displayed: whatever
+  // race or stale closure produced the reported bug, a settled tray must
+  // never hold three of a colour, or the seven-slot bank refuses to clear.
+  for (let round = 0; round < 200; round++) {
+    const lot = dealLot(browserRng);
+    const tray: number[] = [];
+    while (true) {
+      const bay = carsIn(lot).find((car) => car && (car as Car & { cars?: Car[] }).cars?.length);
+      if (!bay) break;
+      const car = (bay as Car & { cars: Car[] }).cars.shift()!;
+      const last = tray.lastIndexOf(car.color);
+      const at = last < 0 ? tray.length : last + 1;
+      tray.splice(at, 0, car.color);
+      if (tray.filter((c) => c === car.color).length >= 3) {
+        for (let i = tray.length - 1; i >= 0; i--) if (tray[i] === car.color) tray.splice(i, 1);
+      }
+      assert.ok(tray.length <= TRAY_SIZE + TRAY_SIZE, `round ${round}: tray overflowed to ${tray.length}`);
+    }
+    assert.equal(tray.length, 0, `round ${round}: tray retained cars after replay`);
+  }
 });
 

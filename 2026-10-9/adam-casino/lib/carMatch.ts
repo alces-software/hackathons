@@ -19,6 +19,29 @@ export function carMatchMultiple(boosterCount: number) {
 export const PAINTS = ["#ff4d5e", "#2f8cff", "#ffc928", "#32c56b", "#a45cff", "#ff8a2a", "#ff6fc4", "#19c7d4"];
 export const maximumCarMatchPayout = (stake: number) => round2(stake * CLEAN_MULTIPLE);
 
+/**
+ * Force every completed match out of the tray, however the tray came to be.
+ * This is the single invariant that keeps the bank from refusing a triple:
+ * a settled tray must never hold all three cars of a colour, or the slot
+ * logic strands them and the round is lost by overflow instead of clearing.
+ */
+export function normalizeTray(tray: number[]): number[] {
+  let next = [...tray];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    // Colours are tray entries (indices into PAINTS), so scan every value a
+    // tray could legally hold rather than the paints themselves.
+    for (const color in PAINTS) {
+      if (next.filter((c) => c === Number(color)).length >= 3) {
+        next = next.filter((c) => c !== Number(color));
+        changed = true;
+      }
+    }
+  }
+  return next;
+}
+
 // Difficulty: three hidden tunnel queues, twelve cars deep, and half of the
 // visible cars start face-down until their bay is reachable. Layout totals
 // 84 cars (42 plain + 2×3 lift + 3×12 tunnel feed) = 28 exact triples.
