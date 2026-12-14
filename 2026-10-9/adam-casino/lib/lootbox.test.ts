@@ -108,7 +108,5 @@ test("pass cosmetics are valued by their ladder climb", () => {
   assert.ok(nelson > 10000, "the level-40 Nelson set is the rarest drop in the rotation");
   const voyager = spend("voyager-badge");
   assert.ok(Math.abs(voyager - (LOOTBOX_PRICE + 750)) < 1, "the level-1 set is premium plus the automatic 500 exactly");
-
-  void beaverworkPremium;
 });
 
