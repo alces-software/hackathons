@@ -27,6 +27,8 @@ import {
   XP_PER_BUCK,
   PREMIUM_PRICE,
   PREMIUM_LEVEL,
+  FREE_COSMETIC_LEVELS,
+  PREMIUM_COSMETIC_LEVELS,
 } from "./battlepassConstants.ts";
 
 // Re-export so existing server imports of these constants keep resolving through this module.
@@ -88,46 +90,27 @@ export function premiumSetReward(setId: PassSetId): PremiumSetReward {
   return { set: setId };
 }
 
-/** Free-track cosmetics: all pass-exclusive, never on the premium ladder. 34/39 are late free-exclusives that pad the ladder. */
-const FREE_COSMETIC_LEVELS: Record<number, string> = {
-  5: "pinecone-charm",
-  10: "lucky-antlers",
-  15: "campfire-rookie",
-  20: "maple-pips",
-  25: "aurora-royale-wheel",
-  30: "timberline-felt",
-  34: "north-passage-title",
-  39: "alces-deck",
-};
+
 /** Free-track reward at one level: cosmetics and buck milestones only — blank tiers keep the pass profitable for the casino. */
 const FREE_MONEY_LEVELS: Record<number, number> = { 1: 50, 12: 100, 24: 100, 36: 150, 40: 400 };
-const freeRewardForLevel = (level: number): RewardSpec | null =>
-  FREE_MONEY_LEVELS[level] ? { mooseBucks: FREE_MONEY_LEVELS[level] }
-  : FREE_COSMETIC_LEVELS[level] ? { cosmeticId: FREE_COSMETIC_LEVELS[level] }
-  : null;
-
-/** Pass-exclusive cosmetic granted on the premium track at each level (all live outside the gift shop, never on the free track). */
-const PREMIUM_COSMETIC_LEVELS: Record<number, string> = {
-  4: "snowflake-charm",
-  7: "howling-wolf",
-  10: "truenorth-title",
-  15: "northwind-deck",
-  20: "aurora-king-dice",
-  25: "maple-frost-wheels",
-  30: "moose-crest-felt",
-  32: "sugar-shack-deck",
-  35: "trapper-cap",
-  39: "beaverwork-badge",
+const freeRewardForLevel = (level: number): RewardSpec | null => {
+  if (FREE_MONEY_LEVELS[level]) return { mooseBucks: FREE_MONEY_LEVELS[level] };
+  const cosmetic = FREE_COSMETIC_LEVELS.find((entry) => entry.level === level);
+  return cosmetic ? { cosmeticId: cosmetic.cosmeticId } : null;
 };
+
+
 
 /** Premium-track reward at one level: set at 1 and 40, pass-exclusive cosmetics at key levels, buck milestones elsewhere, blank in between. */
 const PREMIUM_MONEY_LEVELS: Record<number, number> = { 6: 100, 13: 100, 18: 100, 23: 100, 28: 100, 33: 100, 38: 100 };
-const premiumRewardForLevel = (level: number): PremiumSetReward | RewardSpec | null =>
-  level === PREMIUM_LEVEL ? premiumSetReward("lord-nelson")
-  : level === 1 ? premiumSetReward("voyager")
-  : PREMIUM_COSMETIC_LEVELS[level] ? { cosmeticId: PREMIUM_COSMETIC_LEVELS[level] }
-  : PREMIUM_MONEY_LEVELS[level] ? { mooseBucks: PREMIUM_MONEY_LEVELS[level] }
-  : null;
+const premiumRewardForLevel = (level: number): PremiumSetReward | RewardSpec | null => {
+  if (level === PREMIUM_LEVEL) return premiumSetReward("lord-nelson");
+  if (level === 1) return premiumSetReward("voyager");
+  const cosmetic = PREMIUM_COSMETIC_LEVELS.find((entry) => entry.level === level);
+  if (cosmetic) return { cosmeticId: cosmetic.cosmeticId };
+  if (PREMIUM_MONEY_LEVELS[level]) return { mooseBucks: PREMIUM_MONEY_LEVELS[level] };
+  return null;
+};
 
 /** Ladder: cosmetic milestones and buck checkpoints; levels without either are blank tiers. */
 export function passRewardForLevel(level: number): TrackReward {

@@ -10,3 +10,28 @@ export const XP_PER_BUCK = 1;
 export const PREMIUM_PRICE = 750;
 /** The top level, whose premium reward is the Lord Nelson set. */
 export const PREMIUM_LEVEL = BATTLEPASS_LEVELS;
+
+/** Free-track cosmetic milestones by pass level (all pass-exclusive, never sold). */
+export const FREE_COSMETIC_LEVELS: { level: number; cosmeticId: string }[] = [
+  { level: 5, cosmeticId: "pinecone-charm" },
+  { level: 10, cosmeticId: "lucky-antlers" },
+  { level: 15, cosmeticId: "campfire-rookie" },
+  { level: 20, cosmeticId: "maple-pips" },
+  { level: 25, cosmeticId: "aurora-royale-wheel" },
+  { level: 30, cosmeticId: "timberline-felt" },
+  { level: 34, cosmeticId: "north-passage-title" },
+  { level: 39, cosmeticId: "alces-deck" },
+];
+/** Premium-track cosmetic milestones by pass level (all pass-exclusive). */
+export const PREMIUM_COSMETIC_LEVELS: { level: number; cosmeticId: string }[] = [
+  { level: 4, cosmeticId: "snowflake-charm" },
+  { level: 7, cosmeticId: "howling-wolf" },
+  { level: 10, cosmeticId: "truenorth-title" },
+  { level: 15, cosmeticId: "northwind-deck" },
+  { level: 20, cosmeticId: "aurora-king-dice" },
+  { level: 25, cosmeticId: "maple-frost-wheels" },
+  { level: 30, cosmeticId: "moose-crest-felt" },
+  { level: 32, cosmeticId: "sugar-shack-deck" },
+  { level: 35, cosmeticId: "trapper-cap" },
+  { level: 39, cosmeticId: "beaverwork-badge" },
+];

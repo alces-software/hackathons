@@ -8,10 +8,28 @@
 // their season has ended — while a pass is live its items stay out of every box.
 
 import { PASS_CATALOG, SHOP_CATALOG, permanentPriceCosmetic, type CosmeticItem } from "./cosmeticsCatalog.ts";
+import {
+  FREE_COSMETIC_LEVELS,
+  PREMIUM_COSMETIC_LEVELS,
+  PREMIUM_PRICE,
+  XpPerLevel,
+  BATTLEPASS_LEVELS,
+} from "./battlepassConstants.ts";
 
 export const LOOTBOX_PRICE = 500;
 /** The Alces Pass edition currently on sale; bump when a new season ships. */
 export const CURRENT_PASS_SEASON = 1;
+/** Set items ride their pass level too: the premium ladder's level-1 starter set and the top-level Nelson set. */
+const PASS_SET_LEVELS: { cosmeticId: string; level: number; premium: boolean }[] = [
+  { cosmeticId: "voyager-badge", level: 1, premium: true },
+  { cosmeticId: "voyager-title", level: 1, premium: true },
+  { cosmeticId: "lord-nelson-badge", level: BATTLEPASS_LEVELS, premium: true },
+  { cosmeticId: "lord-nelson-title", level: BATTLEPASS_LEVELS, premium: true },
+  { cosmeticId: "lord-nelson-card-skin", level: BATTLEPASS_LEVELS, premium: true },
+  { cosmeticId: "lord-nelson-dice", level: BATTLEPASS_LEVELS, premium: true },
+  { cosmeticId: "lord-nelson-wheel", level: BATTLEPASS_LEVELS, premium: true },
+  { cosmeticId: "lord-nelson-table", level: BATTLEPASS_LEVELS, premium: true },
+];
 /**
  * Season each Alces Pass cosmetic belongs to. Cosmetic ids absent from this map are from the
  * first pass. When a new season ships: tag its reward ids here and bump CURRENT_PASS_SEASON —
@@ -32,11 +50,37 @@ export function lootPoolItems(currentSeason = CURRENT_PASS_SEASON): CosmeticItem
   return [...SHOP_CATALOG, ...PASS_CATALOG.filter((item) => passItemSeason(item.id) < currentSeason)];
 }
 
+/** Cumulative season XP needed to reach a level (level 1 costs nothing to reach). */
+const XP_TO_LEVEL: number[] = (() => {
+  const thresholds = [0];
+  for (let level = 1; level <= BATTLEPASS_LEVELS; level += 1) thresholds.push(thresholds[level - 1] + XpPerLevel(level));
+  return thresholds;
+})();
+
+/**
+ * What a pass cosmetic is worth by its own ladder: the season XP a player burned to reach its
+ * unlock level (one moose buck staked per point of XP), plus the premium pass price for
+ * premium-track items, plus the box price itself (the automatic 500 on every valuation).
+ */
+export function passSpend(item: CosmeticItem): number {
+  const milestone =
+    FREE_COSMETIC_LEVELS.find((entry) => entry.cosmeticId === item.id) ??
+    PREMIUM_COSMETIC_LEVELS.find((entry) => entry.cosmeticId === item.id) ??
+    PASS_SET_LEVELS.find((entry) => entry.cosmeticId === item.id);
+  if (!milestone) return 0; // unknown pass cosmetic falls back to shop pricing in lootSpend
+  const xpCost = XP_TO_LEVEL[milestone.level - 1] ?? 0;
+  const premium = "premium" in milestone ? milestone.premium : false;
+  return round2(500 + xpCost * 1 + (premium ? PREMIUM_PRICE : 0));
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
 /**
  * What the cosmetic would cost to own from the shop (the anchor for its drop odds): the
  * permanent price for rentable items, the plain price otherwise.
  */
 export function lootSpend(item: CosmeticItem): number {
+  if (item.passReward) return passSpend(item);
   return item.rental ? permanentPriceCosmetic(item) : item.price;
 }
 

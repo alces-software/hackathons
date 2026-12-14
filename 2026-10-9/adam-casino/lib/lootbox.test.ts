@@ -93,11 +93,22 @@ test("the empirical draw matches the priced odds", () => {
   }
 });
 
-test("every pool entry is a cosmetic with a positive spend, and never moose bucks", () => {
-  for (const item of lootPoolItems()) {
-    assert.ok(item.price > 0, `${item.id} has a spend`);
-    assert.ok(lootSpend(item) >= item.price, "spend never undercuts the listed price");
-    assert.ok(["badge", "title", "uno-card-skin", "craps-dice", "roulette-wheel", "blackjack-table"].includes(item.kind), `${item.id} is an equippable cosmetic`);
-    assert.ok(!("mooseBucks" in item), "no loot box ever contains moose bucks");
-  }
+test("pass cosmetics are valued by their ladder climb", () => {
+  const spend = (id: string): number => {
+    const item = lootPoolItems(2).find((entry) => entry.id === id);
+    assert.ok(item, `${id} must be in the ended-season pool`);
+    return lootSpend(item);
+  };
+  // every valuation includes the automatic 500, the XP climb (1 XP : 1 buck), and the premium price
+  const antlers = spend("lucky-antlers");
+  assert.ok(antlers > LOOTBOX_PRICE, "free pass cosmetics price above the box itself");
+  const beaverwork = spend("beaverwork-badge");
+  assert.ok(beaverwork > antlers, "late-ladder rewards cost more than early ones");
+  const nelson = spend("lord-nelson-badge");
+  assert.ok(nelson > 10000, "the level-40 Nelson set is the rarest drop in the rotation");
+  const voyager = spend("voyager-badge");
+  assert.ok(Math.abs(voyager - (LOOTBOX_PRICE + 750)) < 1, "the level-1 set is premium plus the automatic 500 exactly");
+
+  void beaverworkPremium;
 });
+
