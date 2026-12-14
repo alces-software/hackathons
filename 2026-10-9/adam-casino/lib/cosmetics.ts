@@ -284,11 +284,13 @@ export function grantCosmetic(username: string, itemId: string, pricePaid: numbe
     }
   }
   if (item.rental) {
-    const buyOverRental = pruned.owned.some((entry) => entry.itemId === itemId && (entry.expiresAt === null || entry.expiresAt > now));
-    const expected = Math.round((buyOverRental ? permanentPriceCosmetic(item) : rentalPriceCosmetic(item)) * 100) / 100;
-    if (Math.round(pricePaid * 100) / 100 !== expected) throw new Error("The amount debited does not match the rental price.");
-    if (buyOverRental) {
-      // Permanent buy over a live rental: replace the expiring entry with a never-expiring one.
+    // Either term is valid: pay the rental price for the term, or the permanent price to own.
+    const rentalExpected = Math.round(rentalPriceCosmetic(item) * 100) / 100;
+    const permanentExpected = Math.round(permanentPriceCosmetic(item) * 100) / 100;
+    const paid = Math.round(pricePaid * 100) / 100;
+    if (paid !== rentalExpected && paid !== permanentExpected) throw new Error("The amount debited does not match the rental price.");
+    if (paid === permanentExpected) {
+      // A permanent grant (or buy over a live rental): the expiring entry becomes never-expiring.
       pruned.owned = pruned.owned.filter((entry) => entry.itemId !== itemId);
       pruned.owned.push({ itemId, expiresAt: null });
     } else {
@@ -351,7 +353,7 @@ export async function purchaseCosmetic(
   } else if (rentalHours) {
     throw new Error("That item is sold permanently and cannot be rented.");
   }
-  const amount = item.rental ? rentalPriceCosmetic(item) : permanentPriceCosmetic(item);
+  const amount = item.rental && rentalHours ? rentalPriceCosmetic(item) : permanentPriceCosmetic(item);
   const debit = await fetch(`${bankingApiUrl}/services/transaction`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${serviceToken}` },
