@@ -3,10 +3,11 @@ import { dirname, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { buildShoe, drawFromShoe, rankLabel, suitSymbols, POKER_RESHUFFLE_AT, POKER_SHOE_SIZE, round2, type PokerCard } from "./pokerCore.ts";
 
-// Multiplayer blackjack: the host runs the table as the dealer, every seated player plays their
-// own hand against the house at the same time, and cards come out of the same ten-deck shoe the
-// poker rooms use (reshuffled after 364 draws). House rules mirror the single-player table:
+// Multiplayer blackjack: every seat is a player and the dealer is always a house AI that reveals
+// and draws its own hand once the table finishes acting. Cards come out of the same ten-deck shoe
+// the poker rooms use (reshuffled after 364 draws). House rules mirror the single-player table:
 // bets 1..250, dealer hits soft 17, blackjack pays 3:2, doubles stake one extra bet and stand.
+// The table creator is simply the first seated player (and keeps the room's keys for legacy saves).
 export const BJ_MAX_BET = 250;
 export const BJ_MAX_PLAYERS = 8;
 export const BJ_MIN_PLAYERS = 1;
@@ -43,7 +44,7 @@ export type BlackjackAction =
 export type BlackjackRoomView = {
   code: string;
   playerName: string;
-  role: "player" | "dealer" | "spectator";
+  role: "player" | "spectator";
   hostId: string;
   hostName: string;
   maxPlayers: number;
@@ -121,6 +122,10 @@ function loadRooms() {
       room.drawnCount ??= 0;
       room.updatedAt ??= Date.now();
       room.message ??= "";
+      // Rooms saved before the AI-dealer change had the creator unseated behind the dealer chair.
+      if (room.hostId && room.players.every((player) => player.id !== room.hostId)) {
+        room.players.push({ id: room.hostId, name: room.hostName });
+      }
       rooms.set(room.code, room);
     });
   } catch {
@@ -173,7 +178,7 @@ export function createBlackjackRoom(name: string, maxPlayers = 4) {
     hostId,
     hostName,
     maxPlayers,
-    players: [],
+    players: [{ id: hostId, name: hostName }],
     spectators: [],
     stage: "waiting",
     dealer: [],
@@ -187,6 +192,7 @@ export function createBlackjackRoom(name: string, maxPlayers = 4) {
     updatedAt: Date.now(),
   };
   rooms.set(code, room);
+  room.message = "You are seated. Share the code — when every player has posted a bet, the cards come out.";
   saveRooms();
   return { room, playerId: hostId, playerToken: createRoomToken(code, hostId) };
 }
@@ -350,7 +356,6 @@ export function applyBlackjackAction(room: BlackjackRoom, playerId: string, acti
 
   if (action.type === "bet") {
     if (room.stage !== "waiting") throw new Error("Wait for the current hand to settle before betting.");
-    if (isHost) throw new Error("The host runs the table — the dealer does not bet.");
     if (!isPlayer) throw new Error("Join the table before placing a bet.");
     const amount = round2(action.amount);
     if (!Number.isFinite(amount) || amount < 1 || amount > BJ_MAX_BET) throw new Error(`Bets sit between 1 and ${BJ_MAX_BET} moose bucks.`);
@@ -428,7 +433,7 @@ export function viewBlackjackRoom(room: BlackjackRoom, playerId: string): Blackj
   const isPlayer = room.players.some((player) => player.id === playerId);
   const isSpectator = room.spectators.some((spectator) => spectator.id === playerId);
   if (!isHost && !isPlayer && !isSpectator) throw new Error("You are not in this room.");
-  const holeHidden = room.stage === "playing" && playerId !== room.hostId; // the dealer always sees their own hand
+  const holeHidden = room.stage === "playing"; // the AI dealer's hole card hides from every human
   const settled = room.stage === "settled";
   const presentHand = (hand: BlackjackHand | undefined) => {
     if (!hand) return null;
@@ -445,8 +450,8 @@ export function viewBlackjackRoom(room: BlackjackRoom, playerId: string): Blackj
   const ownHand = presentHand(room.hands[playerId]);
   return {
     code: room.code,
-    playerName: isHost ? room.hostName : room.players.find((player) => player.id === playerId)?.name ?? room.spectators.find((spectator) => spectator.id === playerId)?.name ?? "Player",
-    role: isHost ? "dealer" : isPlayer ? "player" : "spectator",
+    playerName: room.players.find((player) => player.id === playerId)?.name ?? room.spectators.find((spectator) => spectator.id === playerId)?.name ?? (isHost ? room.hostName : "Player"),
+    role: isPlayer ? "player" : "spectator",
     hostId: room.hostId,
     hostName: room.hostName,
     maxPlayers: room.maxPlayers,

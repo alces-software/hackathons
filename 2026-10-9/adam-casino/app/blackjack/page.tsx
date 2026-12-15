@@ -89,7 +89,7 @@ export default function Blackjack() {
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  // ── Multiplayer: everyone plays the host's dealer hand out of the shared ten-deck shoe ──
+  // ── Multiplayer: every seat is a player and the house AI runs the dealer hand ──
   const [mpName, setMpName] = useState("");
   const [mpCode, setMpCode] = useState("");
   const [mpPlayerId, setMpPlayerId] = useState("");
@@ -184,7 +184,7 @@ export default function Blackjack() {
   async function createMpRoom() {
     try {
       await mpRequest({ action: "create", name: mpName, maxPlayers: mpSeats, cosmeticPass: cosmeticPassRef.current ?? undefined, titlePass: titlePassRef.current ?? undefined });
-      setMpMessage(`Table created — you deal. Up to ${mpSeats} players share the code.`);
+      setMpMessage(`Table created — you are seated as the first player. Up to ${mpSeats} share the code.`);
     } catch (error) {
       setMpMessage(error instanceof Error ? error.message : "Could not create the table.");
     }
@@ -507,7 +507,7 @@ export default function Blackjack() {
     <main className="relative min-h-screen overflow-hidden bg-[#071426] text-white">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(37,99,235,0.32),_transparent_35%),radial-gradient(circle_at_bottom_left,_rgba(14,116,144,0.2),_transparent_32%)]" />
       <nav className="relative mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10"><Link href="/" className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-400 text-2xl text-[#071426]">🫎</span><span className="font-serif text-xl font-bold">Alces Casino</span></Link><Link href="/" className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Exit to lodge</Link></nav>
-      <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10"><div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino table</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Blackjack</h1><p className="mt-2 text-sm text-sky-100/65">Six decks solo · dealer hits soft 17 · blackjack pays 3:2 · split matching pairs — or open a multiplayer table where everyone plays the host.</p>
+      <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10"><div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino table</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Blackjack</h1><p className="mt-2 text-sm text-sky-100/65">Six decks solo · dealer hits soft 17 · blackjack pays 3:2 · split matching pairs — or open a multiplayer table where every seat plays the AI dealer.</p>
           <div className="mt-5 flex max-w-md rounded-xl border border-white/10 bg-slate-950/40 p-1" role="tablist" aria-label="Blackjack mode">
             <button role="tab" aria-selected={tab === "single"} onClick={() => setTab("single")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === "single" ? "bg-sky-400 text-[#071426]" : "text-sky-100/65 hover:bg-white/10 hover:text-white"}`}>Solo table</button>
             <button role="tab" aria-selected={tab === "multiplayer"} onClick={() => setTab("multiplayer")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === "multiplayer" ? "bg-emerald-300 text-[#092f2b]" : "text-sky-100/65 hover:bg-white/10 hover:text-white"}`}>Multiplayer table</button>
@@ -549,7 +549,7 @@ export default function Blackjack() {
 
           {mpView && mpView.players.length > 0 && <div className="mt-6 rounded-2xl border border-emerald-300/10 bg-[#071f1d]/80 p-5">
             <div className={`rounded-2xl p-5 ${table.feltClass}`}>
-              <div className="mb-6"><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">Dealer — {mpView.hostName} {mpView.stage === "playing" && mpView.role !== "dealer" ? "· hidden card" : ""}</p>
+              <div className="mb-6"><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">House dealer (AI) {mpView.stage === "playing" ? "· hidden card" : ""}</p>
                 <div className="flex gap-3">{mpView.dealerCards.map((card, index) => <CardView key={card.id} card={toViewCard(card)} table={table} />)}</div>
                 {mpView.dealerScore !== null && <p className="mt-3 text-sm text-emerald-100/65">Dealer score: {mpView.dealerScore}</p>}
               </div>
