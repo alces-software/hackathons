@@ -138,11 +138,12 @@ test("players act in seat order, the AI dealer resolves, and the round settles",
   }
   assert.equal(table.room.turn, null);
 
-  // all players settle each round; the creator settles like anyone else
-  applyBlackjackAction(table.room, table.playerId, { type: "settle" });
-  assert.equal(viewBlackjackRoom(table.room, first.playerId).stage, "settled");
-  applyBlackjackAction(table.room, first.playerId, { type: "settle" });
-  applyBlackjackAction(table.room, second.playerId, { type: "settle" });
+  // the table holds the last hand until every seat picks go again
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  assert.equal(viewBlackjackRoom(table.room, first.playerId).stage, "settled", "the table holds while seats decide");
+  assert.throws(() => applyBlackjackAction(table.room, first.playerId, { type: "bet", amount: 25 }), /Wait for the current hand/);
+  applyBlackjackAction(table.room, first.playerId, { type: "again" });
+  applyBlackjackAction(table.room, second.playerId, { type: "again" });
   const settled = viewBlackjackRoom(table.room, table.playerId);
   assert.equal(settled.stage, "waiting");
   assert.equal(settled.bettersCount, 0);
@@ -226,6 +227,65 @@ test("busted tables never make the AI dealer draw", () => {
   assert.equal(viewBlackjackRoom(table.room, table.playerId).dealerScore, 20); // revealed at settle
 });
 
+
+test("wait hands: sitting out skips the deal unless somebody bet first", () => {
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  assert.throws(() => { applyBlackjackAction(table.room, table.playerId, { type: "wait" }); }, /somebody else posts a bet/);
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [8, "diamonds"], [3, "clubs"]]);
+  // order: creator K9 (19) stands, guest dealt 6+10 (16) stands on 24?? no — 16 stands; dealer J8 (18) wins
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  const view = viewBlackjackRoom(table.room, table.playerId);
+  assert.ok(view.players.find((player) => player.id === table.playerId)?.sittingOut === false);
+  // the creator sits out AFTER the guest bets, so the deal fires with guest-only cards
+  applyBlackjackAction(table.room, table.playerId, { type: "wait" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" });
+  assert.equal(viewBlackjackRoom(table.room, table.playerId).stage, "settled");
+  const settled = viewBlackjackRoom(table.room, table.playerId);
+  assert.equal(settled.sittingOut, true, "the viewer sat out");
+  assert.equal(settled.hand, null, "no cards when sitting out");
+  assert.equal(settled.players.find((player) => player.id === table.playerId)?.hand, null);
+  const guestHand = settled.players.find((player) => player.id === guest.playerId)?.hand;
+  assert.equal(guestHand?.cards.length, 2);
+  assert.ok(guestHand.cards.every((card) => table.room.shoe.includes(card) === false), "the guest owns the dealt cards");
+});
+
+test("go again holds the table until every seat picks, then bets reopen", () => {
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [8, "diamonds"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  // creator K9 (19) stands; guest 6+10 (16) stands; dealer J8 (18) wins both
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" });
+  assert.equal(table.room.stage, "settled");
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  assert.equal(table.room.stage, "settled", "the table holds on the felt for the other seat");
+  assert.equal(table.room.hands[table.playerId].cards.length, 2, "the settled hand stays on display");
+  assert.throws(() => applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 }), /Wait for the current hand/);
+  applyBlackjackAction(table.room, guest.playerId, { type: "again" });
+  assert.equal(table.room.stage, "waiting");
+  assert.equal(table.room.hands[guest.playerId], undefined, "fresh bet slate");
+});
+
+test("back to lobby frees the seat wherever the table stands", () => {
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [8, "diamonds"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" });
+  assert.equal(table.room.stage, "settled");
+  // settling out of the results: the guest leaves before the vote completes
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "leave" });
+  assert.equal(table.room.players.map((player) => player.id).includes(guest.playerId), false);
+  assert.equal(table.room.stage, "waiting", "the remaining go-again vote reopens the table");
+  assert.equal(table.room.hands[guest.playerId], undefined);
+});
+
 test("the shoe reshuffles mid-deal after 364 draws", () => {
   const table = createBlackjackRoom("Host", 2);
   table.room.shoe = scriptedShoe([[10, "spades"], [9, "hearts"], [10, "clubs"], [8, "diamonds"]]);
@@ -233,7 +293,7 @@ test("the shoe reshuffles mid-deal after 364 draws", () => {
   assert.equal(table.room.stage, "playing");
   applyBlackjackAction(table.room, table.playerId, { type: "stand" }); // 19; the dealer's 18 already stands
   assert.equal(table.room.stage, "settled");
-  applyBlackjackAction(table.room, table.playerId, { type: "settle" });
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
   assert.equal(table.room.stage, "waiting");
   const before = table.room.shoe;
   table.room.drawnCount = POKER_RESHUFFLE_AT; // force the reshuffle before the next deal
@@ -277,8 +337,8 @@ test("joining mid-hand is refused; the table reopens after everyone settles", ()
   applyBlackjackAction(table.room, guest.playerId, { type: "stand" }); // guest 20
   assert.equal(table.room.stage, "settled");
   assert.throws(() => joinBlackjackRoom(table.room.code, "StillSettling"), /A hand is running/);
-  applyBlackjackAction(table.room, table.playerId, { type: "settle" });
-  applyBlackjackAction(table.room, guest.playerId, { type: "settle" });
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "again" });
   const late = joinBlackjackRoom(table.room.code, "LateJoiner");
   assert.equal(table.room.players.length, 3);
   assert.equal(getBlackjackRoom(table.room.code)!.players.length, 3);

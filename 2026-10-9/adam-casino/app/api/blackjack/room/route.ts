@@ -103,6 +103,7 @@ export async function POST(request: Request) {
       const playerId = verifyBlackjackToken(body.code ?? "", body.playerToken ?? "");
       if (!playerId || !body.move) return errorResponse("A valid player session and move are required.", 403);
       applyBlackjackAction(room, playerId, body.move);
+      if (body.move && body.move.type === "leave") return NextResponse.json({ left: true, message: room.message });
       return NextResponse.json(viewBlackjackRoom(room, playerId));
     }
     return errorResponse("Unknown room action.");

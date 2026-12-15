@@ -28,7 +28,8 @@ export type BlackjackRoom = {
   hands: Record<string, BlackjackHand>;
   handNumber: number;
   turn: string | null;
-  settledPlayers: string[];
+  settledPlayers: string[]; // at settle: players who picked "go again"
+  waitOut: string[]; // players sitting this hand out (no bet, no cards)
   shoe: PokerCard[];
   drawnCount: number;
   message: string;
@@ -39,7 +40,9 @@ export type BlackjackAction =
   | { type: "hit" }
   | { type: "stand" }
   | { type: "double" }
-  | { type: "settle" };
+  | { type: "wait" }
+  | { type: "again" }
+  | { type: "leave" };
 
 export type BlackjackRoomView = {
   code: string;
@@ -48,7 +51,7 @@ export type BlackjackRoomView = {
   hostId: string;
   hostName: string;
   maxPlayers: number;
-  players: { id: string; name: string; badge?: { id: string; icon: string } | null; title?: { id: string; label: string; icon: string } | null; hand: { cards: PokerCard[]; bet: number; doubled: boolean; done: boolean; result: BlackjackResult; profit: number; score: number } | null; isTurn: boolean; hasBet: boolean; isSettled: boolean }[];
+  players: { id: string; name: string; badge?: { id: string; icon: string } | null; title?: { id: string; label: string; icon: string } | null; hand: { cards: PokerCard[]; bet: number; doubled: boolean; done: boolean; result: BlackjackResult; profit: number; score: number } | null; isTurn: boolean; hasBet: boolean; isSettled: boolean; sittingOut: boolean; votedAgain: boolean }[];
   spectators: BlackjackMember[];
   stage: BlackjackStage;
   handNumber: number;
@@ -61,6 +64,9 @@ export type BlackjackRoomView = {
   canDouble: boolean;
   hasBet: boolean;
   isSettled: boolean;
+  sittingOut: boolean;
+  votedAgain: boolean;
+  againCount: number;
   myResult: BlackjackResult;
   myProfit: number;
   settlementComplete: boolean;
@@ -118,6 +124,7 @@ function loadRooms() {
       room.hands ??= {};
       room.handNumber ??= 0;
       room.settledPlayers ??= [];
+      room.waitOut ??= [];
       room.spectators ??= [];
       room.drawnCount ??= 0;
       room.updatedAt ??= Date.now();
@@ -186,6 +193,7 @@ export function createBlackjackRoom(name: string, maxPlayers = 4) {
     handNumber: 0,
     turn: null,
     settledPlayers: [],
+    waitOut: [],
     shoe: buildShoe(),
     drawnCount: 0,
     message: "Share the code. When every player has posted a bet, the cards come out.",
@@ -238,11 +246,19 @@ function drawCard(room: BlackjackRoom): PokerCard | null {
 // Dealing starts the moment every seated player has posted a bet: two cards each from the
 // shared shoe, then the dealer's two.
 function dealIfReady(room: BlackjackRoom) {
-  if (room.players.length === 0 || room.players.some((player) => !room.hands[player.id])) return;
+  if (room.players.length === 0) return;
+  // every seat must choose (bet or sit this hand out), and somebody must actually bet
+  const undecided = room.players.filter((player) => !room.hands[player.id] && !room.waitOut.includes(player.id));
+  if (undecided.length > 0) return;
+  const betters = room.players.filter((player) => room.hands[player.id]);
+  if (betters.length === 0) {
+    room.message = "The whole table is sitting this hand out — bet to deal.";
+    return;
+  }
   room.handNumber += 1;
   room.stage = "playing";
   room.settledPlayers = [];
-  room.players.forEach((player) => {
+  betters.forEach((player) => {
     const hand = room.hands[player.id];
     hand.cards = [drawCard(room), drawCard(room)].filter(Boolean) as PokerCard[];
     hand.done = false;
@@ -256,6 +272,7 @@ function dealIfReady(room: BlackjackRoom) {
     // The house has blackjack: naturals push, everyone else loses without any turns.
     room.players.forEach((player) => {
       const hand = room.hands[player.id];
+      if (!hand) return; // sitting this hand out
       hand.done = true;
       if (isBlackjackNatural(hand.cards)) hand.result = "push";
       else hand.result = "lose";
@@ -267,18 +284,22 @@ function dealIfReady(room: BlackjackRoom) {
   }
   room.players.forEach((player) => {
     const hand = room.hands[player.id];
+    if (!hand) return; // sitting this hand out
     if (isBlackjackNatural(hand.cards)) {
       hand.done = true;
       hand.result = "blackjack";
     }
   });
+  // the dealt summary lists only players with cards (sitters hold none)
+  const summary = room.players
+    .map((player) => (room.hands[player.id] ? `${player.name} ${room.hands[player.id].bet}` : `${player.name} sits out`))
+    .join(", ");
   room.turn = nextPlayerTurn(room, null);
   if (room.turn === null) {
     // everyone drew a natural — no turns to play, settle right away
     finishDealer(room);
     return;
   }
-  const summary = room.players.map((player) => `${player.name} ${room.hands[player.id].bet}`).join(", ");
   room.message = `Hand #${room.handNumber} dealt (bets: ${summary}). Card actions to ${room.players.find((player) => player.id === room.turn)?.name ?? "the table"}.`;
 }
 
@@ -299,7 +320,7 @@ function nextPlayerTurn(room: BlackjackRoom, afterId: string | null): string | n
 function finishDealer(room: BlackjackRoom, forcedMessage?: string) {
   const liveHands = room.players.filter((player) => {
     const hand = room.hands[player.id];
-    return hand.result === null && blackjackScore(hand.cards) <= 21;
+    return hand !== undefined && hand.result === null && blackjackScore(hand.cards) <= 21;
   });
   if (liveHands.length > 0) {
     while (blackjackScore(room.dealer) < 17 || (blackjackScore(room.dealer) === 17 && blackjackSoft(room.dealer))) {
@@ -311,6 +332,7 @@ function finishDealer(room: BlackjackRoom, forcedMessage?: string) {
   const dealerScore = blackjackScore(room.dealer);
   room.players.forEach((player) => {
     const hand = room.hands[player.id];
+    if (!hand) return; // sitting this hand out
     if (hand.result === "blackjack") {
       hand.profit = round2(hand.bet * 0.5); // pays 3:2 of the original stake
       return;
@@ -360,7 +382,8 @@ export function applyBlackjackAction(room: BlackjackRoom, playerId: string, acti
     const amount = round2(action.amount);
     if (!Number.isFinite(amount) || amount < 1 || amount > BJ_MAX_BET) throw new Error(`Bets sit between 1 and ${BJ_MAX_BET} moose bucks.`);
     room.hands[playerId] = { cards: [], bet: amount, doubled: false, done: false, result: null, profit: 0 };
-    const waiting = room.players.filter((player) => !room.hands[player.id]).map((player) => player.name);
+    room.waitOut = room.waitOut.filter((entry) => entry !== playerId);
+    const waiting = room.players.filter((player) => !room.hands[player.id] && !room.waitOut.includes(player.id)).map((player) => player.name);
     if (waiting.length === 0) dealIfReady(room);
     else room.message = `Bet of ${amount} taken. Still waiting on ${waiting.join(", ")}.`;
     touch(room);
@@ -368,14 +391,61 @@ export function applyBlackjackAction(room: BlackjackRoom, playerId: string, acti
     return;
   }
 
-  if (action.type === "settle") {
-    if (room.stage !== "settled") throw new Error("The hand is not ready to settle.");
+  if (action.type === "wait") {
+    // Sitting a hand out: no bet, no cards — unlocked once somebody else has bet.
+    if (room.stage !== "waiting") throw new Error("Wait for the current hand to settle before sitting out.");
+    if (!isPlayer) throw new Error("Join the table before choosing to sit out.");
+    if (room.hands[playerId]) throw new Error("You already posted a bet for the next deal.");
+    if (room.waitOut.includes(playerId)) throw new Error("You are already sitting this hand out.");
+    const otherBets = room.players.filter((player) => player.id !== playerId && room.hands[player.id]).length;
+    if (otherBets === 0) throw new Error("Sitting out unlocks after somebody else posts a bet.");
+    room.waitOut.push(playerId);
+    const chosen = room.players.filter((player) => room.hands[player.id] || room.waitOut.includes(player.id));
+    if (chosen.length === room.players.length) dealIfReady(room);
+    else room.message = `${room.players.find((player) => player.id === playerId)?.name ?? "A player"} sits this hand out (${chosen.length}/${room.players.length} chosen).`;
+    touch(room);
+    saveRooms();
+    return;
+  }
+
+  if (action.type === "again") {
+    // Picked "go again": the table holds the last hand on the felt until every seat chooses.
+    if (room.stage !== "settled") throw new Error("Wait for the dealer to finish the current hand.");
+    if (!isPlayer) throw new Error("Only seated players pick up another hand.");
     if (!room.settledPlayers.includes(playerId)) room.settledPlayers.push(playerId);
-    if (room.settledPlayers.length === room.players.length) {
+    const seated = room.players.length;
+    if (room.settledPlayers.length >= seated) {
       room.stage = "waiting";
       room.hands = {};
       room.dealer = [];
       room.settledPlayers = [];
+      room.waitOut = [];
+      room.message = "Bets are open for the next deal — each player sets a fresh bet.";
+    } else {
+      room.message = `The last hand holds on the felt while the table decides (${room.settledPlayers.length}/${seated} picked go again).`;
+    }
+    touch(room);
+    saveRooms();
+    return;
+  }
+
+  if (action.type === "leave") {
+    // Back to the lobby: the seat opens up wherever the table is in the round.
+    if (!isPlayer) throw new Error("You are not seated at this table.");
+    const leaver = room.players.find((player) => player.id === playerId);
+    room.players = room.players.filter((player) => player.id !== playerId);
+    room.hands = Object.fromEntries(Object.entries(room.hands).filter(([owned]) => owned !== playerId));
+    room.settledPlayers = room.settledPlayers.filter((entry) => entry !== playerId);
+    room.waitOut = room.waitOut.filter((entry) => entry !== playerId);
+    if (room.players.length === 0) room.message = `${leaver?.name ?? "The player"} headed back to the lobby. The table is empty.`;
+    else room.message = `${leaver?.name ?? "A player"} headed back to the lobby (${room.players.length} seated).`;
+    const seated = room.players.length;
+    if (room.stage === "settled" && seated > 0 && room.settledPlayers.length >= seated) {
+      room.stage = "waiting";
+      room.hands = {};
+      room.dealer = [];
+      room.settledPlayers = [];
+      room.waitOut = [];
       room.message = "Bets are open for the next deal.";
     }
     touch(room);
@@ -386,7 +456,7 @@ export function applyBlackjackAction(room: BlackjackRoom, playerId: string, acti
   if (room.stage !== "playing") throw new Error("No hand is running right now.");
   if (room.turn !== playerId) throw new Error("It is not your turn.");
   const hand = room.hands[playerId];
-  if (!hand) throw new Error("You have no hand in this deal.");
+  if (!hand) throw new Error("You are sitting this hand out.");
 
   if (action.type === "hit") {
     const card = drawCard(room);
@@ -422,6 +492,8 @@ export function applyBlackjackAction(room: BlackjackRoom, playerId: string, acti
     if (score > 21) room.message = `${room.players.find((player) => player.id === playerId)?.name ?? "A player"} doubles and busts on ${score}.`;
     else room.message = `${room.players.find((player) => player.id === playerId)?.name ?? "A player"} doubles to ${hand.bet} and stands on ${score}.`;
     advanceTurn(room, playerId);
+  } else {
+    throw new Error("Unknown blackjack action.");
   }
 
   touch(room);
@@ -455,12 +527,15 @@ export function viewBlackjackRoom(room: BlackjackRoom, playerId: string): Blackj
     hostId: room.hostId,
     hostName: room.hostName,
     maxPlayers: room.maxPlayers,
+    againCount: room.settledPlayers.length,
     players: room.players.map((player) => ({
       ...player,
       hand: presentHand(room.hands[player.id]),
       isTurn: room.turn === player.id,
       hasBet: Boolean(room.hands[player.id]),
       isSettled: room.settledPlayers.includes(player.id),
+      sittingOut: room.waitOut.includes(player.id),
+      votedAgain: room.settledPlayers.includes(player.id),
     })),
     spectators: room.spectators,
     stage: room.stage,
@@ -473,6 +548,8 @@ export function viewBlackjackRoom(room: BlackjackRoom, playerId: string): Blackj
     turnName: room.turn ? room.players.find((player) => player.id === room.turn)?.name ?? null : null,
     canDouble: Boolean(ownHand && room.stage === "playing" && room.turn === playerId && ownHand.cards.length === 2 && !ownHand.doubled && round2(ownHand.bet * 2) <= BJ_MAX_BET),
     hasBet: Boolean(room.hands[playerId]),
+    sittingOut: room.waitOut.includes(playerId),
+    votedAgain: room.settledPlayers.includes(playerId),
     isSettled: room.settledPlayers.includes(playerId),
     myResult: settled && room.hands[playerId] ? room.hands[playerId].result : null,
     myProfit: settled && room.hands[playerId] ? room.hands[playerId].profit : 0,
