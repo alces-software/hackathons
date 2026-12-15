@@ -187,3 +187,16 @@ body {
 .plinko-ball.dropping {
   animation: plinko-drop 2.1s cubic-bezier(0.2, 0.7, 0.25, 1);
 }
+
+@keyframes flash-red {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.animated-flash-red {
+  animation: flash-red 450ms ease-out both;
+}

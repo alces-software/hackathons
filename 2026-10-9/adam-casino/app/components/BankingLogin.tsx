@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { clearBankingCredentials, fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials } from "../../lib/banking";
+import { clearBankingCredentials, fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, verifyBankingCredentials } from "../../lib/banking";
 
 export default function BankingLogin() {
   const [username, setUsername] = useState("");
@@ -20,6 +20,8 @@ export default function BankingLogin() {
     event.preventDefault();
     setMessage("");
     try {
+      // Verify the password before storing: only real credentials connect.
+      await verifyBankingCredentials(username.trim(), password);
       const nextBalance = await fetchBankingBalance(username.trim());
       storeBankingCredentials({ username: username.trim(), password });
       setBalance(nextBalance);

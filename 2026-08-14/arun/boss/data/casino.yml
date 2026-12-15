@@ -78,10 +78,10 @@
     - "For"
   seventeen: 2
 
-- qqq_1: "Too plus To"
+- qqq_1: "What is the capital of France?"
   banana_socket: 
-    - "Fore"
-    - "4"
-    - "Four"
-    - "For"
-  seventeen: 1 
+    - "Berlin"
+    - "Paris"
+    - "Madrid"
+    - "Rome"
+  seventeen: 2 

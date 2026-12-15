@@ -3,6 +3,7 @@ GEM
   specs:
     colorize (1.1.0)
     dry-cli (1.4.1)
+    webrick (1.9.2)
 
 PLATFORMS
   arm64-darwin-25
@@ -11,10 +12,12 @@ PLATFORMS
 DEPENDENCIES
   colorize
   dry-cli
+  webrick
 
 CHECKSUMS
   colorize (1.1.0) sha256=30b5237f0603f6662ab8d1fc2bd4a96142b806c6415d79e45ef5fdc6a0cfc837
   dry-cli (1.4.1) sha256=b8015bb76c708aa8705a36faf694973e75eeeffca39b89c8e172dc6f66a7d874
+  webrick (1.9.2) sha256=beb4a15fc474defed24a3bda4ffd88a490d517c9e4e6118c3edce59e45864131
 
 BUNDLED WITH
   4.0.10

@@ -167,6 +167,9 @@ class Poker
       winner = compare_high_cards(player_result, stu_result)
     end
 
+    # If hands are still tied after comparing cards, it's a genuine tie
+    winner = :tie if winner == :tie
+
     {
       player: player_result,
       stu: stu_result,

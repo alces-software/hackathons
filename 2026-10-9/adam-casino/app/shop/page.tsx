@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { SHOP_CATALOG, COSMETIC_CATALOG as CATALOG, kindLabels, permanentPriceCosmetic, slotForKind, type CosmeticCardColor, type CosmeticSlot, type CosmeticWheelStyles, type CosmeticsTier } from "@/lib/cosmeticsCatalog";
-import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance } from "@/lib/banking";
+import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance, verifyBankingCredentials } from "@/lib/banking";
 
 type OwnedCosmetic = { itemId: string; expiresAt: number | null };
 type ShopInventory = {
@@ -191,6 +191,7 @@ export default function ShopPage() {
     setMessage("");
     try {
       // Same verify-then-store flow as BankingLogin: only real accounts get stored.
+      await verifyBankingCredentials(username.trim(), password);
       const nextBalance = await fetchBankingBalance(username.trim());
       storeBankingCredentials({ username: username.trim(), password });
       setBalance(nextBalance);

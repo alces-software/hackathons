@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { COSMETIC_SLOTS, kindLabels, type CosmeticItem, type CosmeticSlot } from "@/lib/cosmeticsCatalog";
 import { CosmeticPreview } from "@/app/cosmeticPreview";
-import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance } from "@/lib/banking";
+import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance, verifyBankingCredentials } from "@/lib/banking";
 
 type OwnedCosmetic = { itemId: string; expiresAt: number | null };
 type LockerInventory = {
@@ -82,6 +82,7 @@ export default function LockerPage() {
     setMessage("");
     try {
       // Same verify-then-store flow as the shop: only real accounts get stored.
+      await verifyBankingCredentials(username.trim(), password);
       const nextBalance = await fetchBankingBalance(username.trim());
       storeBankingCredentials({ username: username.trim(), password });
       setBalance(nextBalance);

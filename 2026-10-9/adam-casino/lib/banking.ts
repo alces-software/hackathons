@@ -86,3 +86,20 @@ export async function fetchBankingBalance(username: string) {
   if (!response.ok || body.balance === undefined) throw new Error(body.error || "Could not load banking balance.");
   return Number(body.balance);
 }
+
+/**
+ * Verifies a username + password pair against the banking service before anything is
+ * stored locally. Login forms call this first: only a pair the banking service accepts
+ * (204 from POST /api/banking/login) should ever reach storeBankingCredentials.
+ */
+export async function verifyBankingCredentials(username: string, password: string) {
+  const response = await fetch("/api/banking/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(body?.error || "The banking account rejected those credentials.");
+  }
+}

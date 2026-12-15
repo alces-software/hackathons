@@ -5,7 +5,7 @@ import Link from "next/link";
 import { kindLabels, findCosmetic, type CosmeticSlot } from "@/lib/cosmeticsCatalog";
 import { BATTLEPASS_LEVELS, PREMIUM_LEVEL } from "@/lib/battlepassConstants";
 import { CosmeticPreview } from "@/app/cosmeticPreview";
-import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance } from "@/lib/banking";
+import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance, verifyBankingCredentials } from "@/lib/banking";
 
 type RewardView =
   | { kind: "moose-bucks"; amount: number }
@@ -108,6 +108,8 @@ export default function BattlePassPage() {
     setBusy(true);
     setMessage("");
     try {
+      // Verify the password before storing: only real credentials connect.
+      await verifyBankingCredentials(username.trim(), password);
       const nextBalance = await fetchBankingBalance(username.trim());
       storeBankingCredentials({ username: username.trim(), password });
       setBalance(nextBalance);

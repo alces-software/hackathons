@@ -245,6 +245,14 @@ class Casino
 
         print '> '
 
+        stake = STDIN.gets.chomp
+
+        until %w[1 2].include?(stake)
+          puts 'Please enter 1 or 2.'
+          print '> '
+          stake = STDIN.gets.chomp
+        end
+
         puts
         puts 'stu spins the roulette wheel'
         puts
@@ -253,7 +261,6 @@ class Casino
 
         sleep(2)
 
-        stake = STDIN.gets.chomp
         didItHit = rand(2)
 
         case stake
@@ -319,9 +326,7 @@ class Casino
         exit
       else
         puts
-        puts 'Well that wasnt an option so i guess you fall over and die'
-        puts
-        exit
+        puts 'You stumble. Stu raises an eyebrow. Try again.'
       end
     end
   end

@@ -25,6 +25,9 @@ class Aquarium
         puts 'Stu escorts you back to the interview...'
         puts
         break
+      else
+        puts
+        puts 'Stu points at the menu. Please pick 1, 2 or 3.'
       end
     end
   end
@@ -77,11 +80,11 @@ class Aquarium
     chosen = imgs.sample
 
     puts 'Finding a good spot...'
-    sleep(3)
+    sleep(1)
     puts 'Stretching arm out to get the right angle...'
-    sleep(5)
+    sleep(1)
     puts 'Taking selfie...'
-    sleep(2)
+    sleep(1)
 
     if Gem::Platform.local.os == 'darwin'
       `open #{chosen}`

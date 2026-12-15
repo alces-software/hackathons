@@ -1,8 +1,10 @@
 class Player
   attr_accessor :health
+  attr_reader :max_health
 
-  def initialize
-    @health = 100
+  def initialize(max_health: 100)
+    @max_health = max_health
+    @health = max_health
   end
 
   def take_damage(amount)
@@ -12,6 +14,6 @@ class Player
 
   def heal(amount)
     @health += amount
-    @health = 100 if @health < 100
+    @health = max_health if @health > max_health
   end
 end

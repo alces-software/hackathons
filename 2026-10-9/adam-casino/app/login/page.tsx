@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { fetchBankingBalance, storeBankingCredentials } from "../../lib/banking";
+import { fetchBankingBalance, storeBankingCredentials, verifyBankingCredentials } from "../../lib/banking";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
@@ -18,6 +18,9 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const normalizedUsername = username.trim();
+      // Reject the connection before storing anything: the banking service must
+      // accept this password, not just recognise the username.
+      await verifyBankingCredentials(normalizedUsername, password);
       const balance = await fetchBankingBalance(normalizedUsername);
       storeBankingCredentials({ username: normalizedUsername, password });
       router.push(`/?login=success&balance=${encodeURIComponent(balance.toFixed(2))}`);
