@@ -89,7 +89,7 @@ export default function Blackjack() {
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
-  // ── Multiplayer: everyone plays the host's dealer hand out of the shared ten-deck shoe ──
+  // ── Multiplayer: every seat is a player and the house AI runs the dealer hand ──
   const [mpName, setMpName] = useState("");
   const [mpCode, setMpCode] = useState("");
   const [mpPlayerId, setMpPlayerId] = useState("");
@@ -184,7 +184,7 @@ export default function Blackjack() {
   async function createMpRoom() {
     try {
       await mpRequest({ action: "create", name: mpName, maxPlayers: mpSeats, cosmeticPass: cosmeticPassRef.current ?? undefined, titlePass: titlePassRef.current ?? undefined });
-      setMpMessage(`Table created — you deal. Up to ${mpSeats} players share the code.`);
+      setMpMessage(`Table created — you are seated as the first player. Up to ${mpSeats} share the code.`);
     } catch (error) {
       setMpMessage(error instanceof Error ? error.message : "Could not create the table.");
     }
@@ -251,16 +251,12 @@ export default function Blackjack() {
     const profit = Math.round(mpView.myProfit * 100) / 100;
     const result = mpView.myResult;
     settledMpHandRef.current = mpView.handNumber;
-    const settle = (async () => {
+    void (async () => {
       await bankingReturn(staked);
       if (profit > 0) await bankingPayout(profit);
       if (result !== "push" && staked - profit > 0.001) await bankingLoss(Math.round((staked - profit) * 100) / 100);
       await syncBankingBalance(setBalance);
-    })();
-    settle.then(async () => {
-      await sendMpMove({ type: "settle" });
-    }).catch((error) => {
-      // The banking transfers may already have gone through; never retry them.
+    })().catch((error) => {
       setMpMessage(error instanceof Error ? error.message : "The settlement could not be recorded.");
     });
   }, [mpView, setBalance]);
@@ -507,7 +503,7 @@ export default function Blackjack() {
     <main className="relative min-h-screen overflow-hidden bg-[#071426] text-white">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(37,99,235,0.32),_transparent_35%),radial-gradient(circle_at_bottom_left,_rgba(14,116,144,0.2),_transparent_32%)]" />
       <nav className="relative mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10"><Link href="/" className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-400 text-2xl text-[#071426]">🫎</span><span className="font-serif text-xl font-bold">Alces Casino</span></Link><Link href="/" className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">Exit to lodge</Link></nav>
-      <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10"><div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino table</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Blackjack</h1><p className="mt-2 text-sm text-sky-100/65">Six decks solo · dealer hits soft 17 · blackjack pays 3:2 · split matching pairs — or open a multiplayer table where everyone plays the host.</p>
+      <section className="relative mx-auto max-w-6xl px-6 pb-16 pt-10 lg:px-10"><div className="mb-8"><p className="text-xs font-bold uppercase tracking-[0.25em] text-sky-300">Casino table</p><h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">Blackjack</h1><p className="mt-2 text-sm text-sky-100/65">Six decks solo · dealer hits soft 17 · blackjack pays 3:2 · split matching pairs — or open a multiplayer table where every seat plays the AI dealer.</p>
           <div className="mt-5 flex max-w-md rounded-xl border border-white/10 bg-slate-950/40 p-1" role="tablist" aria-label="Blackjack mode">
             <button role="tab" aria-selected={tab === "single"} onClick={() => setTab("single")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === "single" ? "bg-sky-400 text-[#071426]" : "text-sky-100/65 hover:bg-white/10 hover:text-white"}`}>Solo table</button>
             <button role="tab" aria-selected={tab === "multiplayer"} onClick={() => setTab("multiplayer")} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${tab === "multiplayer" ? "bg-emerald-300 text-[#092f2b]" : "text-sky-100/65 hover:bg-white/10 hover:text-white"}`}>Multiplayer table</button>
@@ -549,14 +545,14 @@ export default function Blackjack() {
 
           {mpView && mpView.players.length > 0 && <div className="mt-6 rounded-2xl border border-emerald-300/10 bg-[#071f1d]/80 p-5">
             <div className={`rounded-2xl p-5 ${table.feltClass}`}>
-              <div className="mb-6"><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">Dealer — {mpView.hostName} {mpView.stage === "playing" && mpView.role !== "dealer" ? "· hidden card" : ""}</p>
+              <div className="mb-6"><p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-100/65">House dealer (AI) {mpView.stage === "playing" ? "· hidden card" : ""}</p>
                 <div className="flex gap-3">{mpView.dealerCards.map((card, index) => <CardView key={card.id} card={toViewCard(card)} table={table} />)}</div>
                 {mpView.dealerScore !== null && <p className="mt-3 text-sm text-emerald-100/65">Dealer score: {mpView.dealerScore}</p>}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 {mpView.players.map((player) => (
                   <div key={player.id} className={`rounded-xl border p-3 ${player.isTurn ? "border-amber-300/60 bg-amber-400/10" : "border-emerald-300/15 bg-slate-950/30"}`}>
-                    <div className="flex items-center justify-between gap-1"><span className="flex items-center gap-1 text-sm font-bold text-emerald-100"><BadgeIcon badge={player.badge} />{player.name}{player.id === mpPlayerId && <span className="text-[10px] font-bold uppercase text-emerald-300/70">(you)</span>}<TitleChip title={player.title} /></span><span className="text-xs text-emerald-100/70">{player.hasBet ? `Bet ${player.hand?.bet ?? 0}` : "No bet yet"}</span></div>
+                    <div className="flex items-center justify-between gap-1"><span className="flex items-center gap-1 text-sm font-bold text-emerald-100"><BadgeIcon badge={player.badge} />{player.name}{player.id === mpPlayerId && <span className="text-[10px] font-bold uppercase text-emerald-300/70">(you)</span>}<TitleChip title={player.title} /></span><span className="text-xs text-emerald-100/70">{player.sittingOut ? "Sitting out" : player.hasBet ? `Bet ${player.hand?.bet ?? 0}` : "No bet yet"}</span></div>
                     {player.hand && player.hand.cards.length > 0 ? (
                       <div className="mt-2 flex items-center gap-2"><div className="flex gap-1">{player.hand.cards.map((card) => <CardView key={card.id} card={toViewCard(card)} table={table} />)}</div><span className="text-xs text-emerald-100/70">Score: {player.hand.score}{player.hand.doubled ? " · doubled" : ""}{player.hand.done ? " · done" : ""}</span></div>
                     ) : <p className="mt-2 text-xs text-emerald-100/50">Waiting for the deal.</p>}
@@ -573,7 +569,8 @@ export default function Blackjack() {
                 <div className="mt-2 flex items-center gap-2"><input id="mp-bj-bet" type="number" min="1" max={MAX_BET} value={mpBet || ""} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setMpBet(Number(event.target.value) || 0)} disabled={mpView.hasBet} className="w-32 rounded-lg border border-emerald-200/20 bg-slate-900 px-3 py-2 text-lg font-bold text-white outline-none focus:border-emerald-300 disabled:cursor-not-allowed disabled:opacity-50" /><span className="text-sm text-emerald-100/65">moose bucks</span></div>
               </div>
               <button onClick={() => void placeMpBet()} disabled={mpView.hasBet} className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-bold text-[#092f2b] hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-40">{mpView.hasBet ? "In the deal" : `Place bet (${mpBet}) `}</button>
-              <p className="text-xs text-emerald-100/60">{mpView.bettersCount}/{mpView.playerCount} bets in — the hand fires once everyone has staked.</p>
+              {!mpView.hasBet && <button onClick={() => void sendMpMove({ type: "wait" })} disabled={mpView.bettersCount === 0 || !!mpView.sittingOut} className="rounded-lg border border-emerald-300/50 px-4 py-2 text-sm font-semibold text-emerald-100 hover:bg-emerald-300/10 disabled:cursor-not-allowed disabled:opacity-40">{mpView.sittingOut ? "Sitting out" : "Wait this hand"}</button>}
+              <p className="text-xs text-emerald-100/60">{mpView.bettersCount}/{mpView.playerCount} bets in{mpView.bettersCount === 0 ? " — waiting unlocks after somebody bets" : " — the hand fires once everyone has staked or sat out"}.</p>
             </div>}
 
             {mpView.role === "player" && mpView.isYourTurn && <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -582,7 +579,14 @@ export default function Blackjack() {
               {mpView.canDouble && <button onClick={() => void mpDouble()} className="rounded-xl border border-indigo-300/40 px-4 py-3 text-sm font-semibold text-indigo-100 hover:bg-indigo-300/10">Double down (holds {mpView.hand?.bet ?? 0} more)</button>}
             </div>}
 
-            {mpView.role === "player" && mpView.stage === "settled" && <p className="mt-4 text-sm text-emerald-100/80">{mpView.settlementComplete ? "Settled — bets are open again." : "Settling your stake through the bank..."} {mpView.settledCount}/{mpView.playerCount} settled.</p>}
+            {mpView.role === "player" && mpView.stage === "settled" && <div className="mt-5 rounded-xl border border-amber-300/25 bg-amber-400/5 p-4 text-center">
+              <p className="text-sm font-bold text-amber-200">The hand holds on the felt…</p>
+              <p className="mt-1 text-xs text-emerald-100/60">{mpView.againCount}/{mpView.playerCount} seats picked — the table moves on when everyone chooses.</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-3">
+                <button onClick={() => void sendMpMove({ type: "again" })} disabled={mpView.votedAgain} className="rounded-xl bg-emerald-300 px-5 py-2.5 text-sm font-bold text-[#092f2b] hover:bg-emerald-200 disabled:opacity-50">Go again (set a new bet)</button>
+                <button onClick={() => void sendMpMove({ type: "leave" })} disabled={mpView.votedAgain} className="rounded-xl border border-red-300/40 px-5 py-2.5 text-sm font-semibold text-red-200 hover:bg-red-300/10 disabled:opacity-50">Back to lobby</button>
+              </div>
+            </div>}
             {mpView.role === "player" && mpView.stage === "playing" && !mpView.isYourTurn && <p className="mt-3 text-center text-xs font-bold uppercase tracking-wider text-emerald-100/60">{mpView.turnName ?? "The table"} acts...</p>}
             <p className="mt-4 text-center text-sm text-emerald-100" aria-live="polite">{mpView.message}</p>
           </div>}

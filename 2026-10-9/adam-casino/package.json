@@ -20,7 +20,8 @@
     "test:arcade": "node --experimental-strip-types --test lib/arcade.test.ts",
     "test:codebreaker": "node --experimental-strip-types --test lib/codebreaker.test.ts",
     "test:pachinko": "node --experimental-strip-types --test lib/pachinko.test.ts",
-    "test:scratchcards": "node --experimental-strip-types --test lib/scratchcards.test.ts"
+    "test:scratchcards": "node --experimental-strip-types --test lib/scratchcards.test.ts",
+    "test:lootbox": "node --experimental-strip-types --test lib/lootbox.test.ts"
   },
   "dependencies": {
     "next": "^16.4.6",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { SHOP_CATALOG, COSMETIC_CATALOG as CATALOG, kindLabels, permanentPriceCosmetic, slotForKind, type CosmeticCardColor, type CosmeticSlot, type CosmeticWheelStyles, type CosmeticsTier } from "@/lib/cosmeticsCatalog";
 import { fetchBankingBalance, getStoredBankingCredentials, storeBankingCredentials, useBankingBalance, verifyBankingCredentials } from "@/lib/banking";
+import { LOOTBOX_PRICE, lootOdds, lootPoolItems } from "@/lib/lootbox";
 
 type OwnedCosmetic = { itemId: string; expiresAt: number | null };
 type ShopInventory = {
@@ -36,6 +37,9 @@ export type WheelPalette = typeof DEFAULT_WHEEL;
 
 type EquippedSummary = { caption: string; content: React.ReactNode | null };
 
+type LootBoxItem = { id: string; name: string; icon: string; kind: string; tier: string; passExclusive: boolean; spend: number };
+type LootBoxResult = { item: LootBoxItem; duplicate: boolean; owned: boolean };
+
 const tierLabels: Record<CosmeticsTier, string> = {
   lodge: "Lodge classics",
   trophy: "Trophy shelf",
@@ -43,6 +47,10 @@ const tierLabels: Record<CosmeticsTier, string> = {
 };
 
 const tiers: CosmeticsTier[] = ["lodge", "trophy", "legend"];
+
+// Live loot box rotation, priced at module load (the pool is static between season bumps).
+const LOOT_ROTATION = lootPoolItems();
+const LOOT_ODDS = lootOdds(LOOT_ROTATION);
 
 export default function ShopPage() {
   const [balance, setBalance] = useBankingBalance();
@@ -53,6 +61,7 @@ export default function ShopPage() {
   const [tone, setTone] = useState<"ok" | "error">("ok");
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [lootBox, setLootBox] = useState<LootBoxResult | null>(null);
   const [now, setNow] = useState<number | null>(null); // set in an effect so the prerender stays stable
 
   useEffect(() => {
@@ -152,6 +161,36 @@ export default function ShopPage() {
     },
   ];
 
+  async function openLootBox() {
+    const credentials = getStoredBankingCredentials();
+    if (!credentials) {
+      setTone("error");
+      setMessage("Connect your banking account first.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/cosmetics/lootbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: credentials.username, password: credentials.password }),
+      });
+      const body = (await response.json()) as { item?: LootBoxItem; duplicate?: boolean; owned?: boolean; inventory?: ShopInventory; error?: string };
+      if (!response.ok || !body.item || !body.inventory) throw new Error(body.error || "The loot box could not be opened.");
+      setLootBox({ item: body.item, duplicate: Boolean(body.duplicate), owned: Boolean(body.owned) });
+      setInventory(body.inventory);
+      setTone("ok");
+      setMessage(body.duplicate ? "A repeat — the box still counts as opened, and the 500 stands." : "Loot box opened — the cosmetic is yours permanently.");
+      setBalance(await fetchBankingBalance(credentials.username));
+    } catch (error) {
+      setTone("error");
+      setMessage(error instanceof Error ? error.message : "The loot box could not be opened.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function act(action: "buy", targetItemId: string, rentalHours?: number, slot?: CosmeticSlot) {
     const credentials = getStoredBankingCredentials();
     if (!credentials) {
@@ -250,6 +289,29 @@ export default function ShopPage() {
                 ))}
               </div>
               <p className="mt-3 text-xs text-sky-100/55">Equipped cosmetics appear next to your name in UNO and Battleships rooms; dice, wheel and table skins restyle the craps, roulette and blackjack rooms. Buy here, then <Link href="/locker" className="underline hover:text-white">equip from your locker</Link> — switching is always free.</p>
+            </div>
+            <div className="mt-6 rounded-2xl border border-fuchsia-300/30 bg-gradient-to-br from-fuchsia-500/15 to-sky-500/5 p-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="max-w-2xl">
+                  <p className="text-xs font-bold uppercase tracking-[0.25em] text-fuchsia-300/80">The Lodge Loot Box</p>
+                  <h2 className="mt-1 font-serif text-2xl font-bold">500 moose bucks · one box · one cosmetic</h2>
+                  <p className="mt-2 text-sm leading-6 text-sky-100/65">Every box resolves into one real cosmetic granted to you permanently — gift-shop stock and anything from an ended Alces Pass season. Cheaper shelf items drop far more often: the odds are inversely proportional to each item&apos;s price. Duplicates resolve as repeats, never as credit, and nothing in a box is ever moose bucks. The full {LOOTBOX_PRICE} is the casino&apos;s take whatever the box holds — no tiers, no pity, no guaranteed wins.</p>
+                  <p className="mt-2 text-xs text-sky-100/45">{LOOT_ROTATION.length} cosmetics in the rotation right now · most common: {LOOT_ODDS[0].item.icon} {LOOT_ODDS[0].item.name} at about {(LOOT_ODDS[0].chance * 100).toFixed(1)}% · rarest: {LOOT_ODDS[LOOT_ODDS.length - 1].item.icon} {LOOT_ODDS[LOOT_ODDS.length - 1].item.name} at roughly 1 in {Math.round(1 / LOOT_ODDS[LOOT_ODDS.length - 1].chance)} · live Alces Pass season items join when their season ends</p>
+                </div>
+                <button type="button" onClick={() => void openLootBox()} disabled={busy} className="rounded-full bg-fuchsia-400 px-6 py-3 font-bold text-[#071426] transition hover:bg-fuchsia-300 disabled:opacity-50">Open a box · {LOOTBOX_PRICE}</button>
+              </div>
+              {lootBox && (
+                <div role="status" className="mt-4 flex items-center gap-4 rounded-xl border border-fuchsia-300/30 bg-slate-950/40 p-4">
+                  <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-xl bg-white/10 text-4xl">{lootBox.item.icon}</span>
+                  <div>
+                    <p className="font-serif text-xl font-bold">
+                      {lootBox.item.name}
+                      {lootBox.duplicate && <span className="ml-2 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs text-amber-200">a repeat — already in your collection</span>}
+                    </p>
+                    <p className="text-xs text-sky-100/55">{kindLabels[lootBox.item.kind as keyof typeof kindLabels] ?? lootBox.item.kind}{lootBox.item.passExclusive ? " · former Alces Pass exclusive" : ""} · granted permanently</p>
+                  </div>
+                </div>
+              )}
             </div>
             {message && <p role="status" className={`mt-4 text-sm ${tone === "ok" ? "text-emerald-300" : "text-rose-300"}`}>{message}</p>}
             {tiers.map((tier) => (

@@ -38,196 +38,309 @@ test("blackjack scoring softens aces and spots naturals", () => {
   assert.equal(blackjackScore([card(10, "clubs", 5), card(10, "diamonds", 6), king]), 30);
 });
 
-test("the host creates the dealer table and players bet into the deal", () => {
+test("the creator seats themselves as the first player and bets like anyone", () => {
   assert.throws(() => createBlackjackRoom("   "), /Enter a name/);
   assert.throws(() => createBlackjackRoom("Host", 0), /between 1 and 8 players/);
-  const host = createBlackjackRoom("Host", 4);
-  assert.equal(verifyBlackjackToken(host.room.code, host.playerToken), host.playerId);
+  const table = createBlackjackRoom("Host", 4);
+  assert.equal(table.room.players.length, 1, "the creator is seated at once — no dealer chair");
+  assert.equal(table.room.players[0].id, table.playerId);
+  assert.equal(table.room.players[0].name, "Host");
+  assert.equal(verifyBlackjackToken(table.room.code, table.playerToken), table.playerId);
 
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  assert.throws(() => applyBlackjackAction(host.room, host.playerId, { type: "bet", amount: 25 }), /dealer does not bet/);
-  assert.throws(() => applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 0 }), /between 1 and/);
-  assert.throws(() => applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: BJ_MAX_BET + 1 }), /between 1 and/);
+  const creatorView = viewBlackjackRoom(table.room, table.playerId);
+  assert.equal(creatorView.role, "player", "the dealer chair is gone — the creator plays");
+  assert.equal(creatorView.hasBet, false);
 
-  host.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  assert.equal(host.room.stage, "playing");
-  assert.equal(host.room.drawnCount, 4); // guest's two plus the dealer's two
-  assert.equal(host.room.dealer.length, 2);
-  assert.equal(blackjackScore(host.room.hands[guest.playerId].cards), 19); // K + 9
-  assert.equal(host.room.turn, guest.playerId);
-  // the hole card is withheld from the view while players act
-  const guestView = viewBlackjackRoom(host.room, guest.playerId);
-  assert.equal(guestView.dealerCards.length, 1);
-  assert.equal(guestView.dealerScore, null);
-  assert.equal(guestView.hand?.score, 19);
-  const hostView = viewBlackjackRoom(host.room, host.playerId);
-  assert.equal(hostView.role, "dealer");
-  assert.equal(hostView.dealerCards.length, 2); // the dealer (host) sees their own hand
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  assert.equal(table.room.players.length, 2);
+  assert.throws(() => applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 0 }), /between 1 and/);
+  assert.throws(() => applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: BJ_MAX_BET + 1 }), /between 1 and/);
+
+  // both seated players bet; the deal fires with no human dealer needed
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [2, "spades"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "waiting", "the deal waits for the whole table");
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "playing");
+  assert.equal(blackjackScore(table.room.hands[table.playerId].cards), 19); // creator K + 9
+  assert.equal(blackjackScore(table.room.hands[guest.playerId].cards), 16); // guest 6 + J... 6 + 10
+  assert.equal(table.room.turn, table.playerId); // seat one acts first
 });
 
-test("players act in turn, the dealer resolves, and the round settles", () => {
-  const host = createBlackjackRoom("Host", 4);
-  const first = joinBlackjackRoom(host.room.code, "First");
-  const second = joinBlackjackRoom(host.room.code, "Second");
-  // First: K+9 (19). Second: 6+10 (16) -> hits to 21. Dealer: 10+3 then draws 4 -> 17.
-  host.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [3, "spades"], [5, "diamonds"], [4, "clubs"]]);
-  applyBlackjackAction(host.room, first.playerId, { type: "bet", amount: 50 });
-  applyBlackjackAction(host.room, second.playerId, { type: "bet", amount: 50 });
-  assert.equal(host.room.stage, "playing");
-  assert.equal(host.room.turn, first.playerId);
+test("every player's hand is face-up to everyone at the table", () => {
+  const table = createBlackjackRoom("Host", 2);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  const creatorView = viewBlackjackRoom(table.room, table.playerId);
+  const guestView = viewBlackjackRoom(table.room, guest.playerId);
+  const creatorCards = table.room.hands[table.playerId].cards;
+  const guestCards = table.room.hands[guest.playerId].cards;
+  // the creator sees the guest's exact cards and the guest sees the creator's
+  const creatorGuestCards = creatorView.players.find((player) => player.id === guest.playerId)?.hand?.cards;
+  const guestCreatorCards = guestView.players.find((player) => player.id === table.playerId)?.hand?.cards;
+  assert.deepEqual(creatorGuestCards, guestCards, "guest cards are face-up to the creator");
+  assert.deepEqual(guestCreatorCards, creatorCards, "creator cards are face-up to the guest");
+  // and spectators get the same full view
+  const watcher = spectateBlackjackRoom(table.room.code, "Watcher");
+  const watcherGuestCards = viewBlackjackRoom(table.room, watcher.playerId).players.find((player) => player.id === guest.playerId)?.hand?.cards;
+  assert.deepEqual(watcherGuestCards, guestCards, "spectators see player hands too");
+});
 
-  assert.throws(() => applyBlackjackAction(host.room, second.playerId, { type: "stand" }), /not your turn/);
-  applyBlackjackAction(host.room, first.playerId, { type: "stand" });
-  assert.equal(host.room.turn, second.playerId);
-  applyBlackjackAction(host.room, second.playerId, { type: "hit" }); // to 21, auto-stands
-  assert.equal(host.room.stage, "settled");
-  assert.equal(host.room.dealer.length, 3); // 10+3+4 = 17
-  assert.equal(blackjackScore(host.room.dealer), 17);
+test("the hole card is hidden from every human while the AI dealer plays", () => {
+  const table = createBlackjackRoom("Host", 2);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [2, "spades"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "playing");
+  // no viewer sees the hole card while the hand is live
+  for (const viewerId of [table.playerId, guest.playerId]) {
+    const view = viewBlackjackRoom(table.room, viewerId);
+    assert.equal(view.dealerCards.length, 1, "hole card withheld");
+    assert.equal(view.dealerScore, null);
+    const holeCard = table.room.dealer[1];
+    assert.equal(JSON.stringify(view).includes(JSON.stringify(holeCard)), false, "hole card leaked to a viewer");
+  }
+});
 
-  const firstView = viewBlackjackRoom(host.room, first.playerId);
-  assert.equal(firstView.dealerCards.length, 3); // hole card revealed plus the 4 the dealer drew
-  assert.equal(firstView.dealerScore, 17);
-  assert.equal(firstView.hand?.result, "win"); // 19 beats 17
-  assert.equal(firstView.myProfit, 50);
-  assert.equal(firstView.myResult, "win");
-  const secondView = viewBlackjackRoom(host.room, second.playerId);
-  assert.equal(secondView.myProfit, 50);
+test("players act in seat order, the AI dealer resolves, and the round settles", () => {
+  const table = createBlackjackRoom("Host", 4);
+  const first = joinBlackjackRoom(table.room.code, "First");
+  const second = joinBlackjackRoom(table.room.code, "Second");
+  // Creator: K+9 (19) stands. First: 6+10 (16) hits to 21. Second: 10+3 (13) hits to 21.
+  // Dealer: 10+7 (17) stands. Draw order: creator, first, second, dealer, then hits.
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [3, "spades"], [10, "diamonds"], [7, "hearts"], [5, "spades"], [8, "clubs"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 50 });
+  applyBlackjackAction(table.room, first.playerId, { type: "bet", amount: 50 });
+  applyBlackjackAction(table.room, second.playerId, { type: "bet", amount: 50 });
+  assert.equal(table.room.stage, "playing");
+  assert.equal(table.room.turn, table.playerId);
 
-  // settle closes the hand and reopens bets
-  applyBlackjackAction(host.room, first.playerId, { type: "settle" });
-  assert.equal(viewBlackjackRoom(host.room, second.playerId).stage, "settled");
-  applyBlackjackAction(host.room, second.playerId, { type: "settle" });
-  const settled = viewBlackjackRoom(host.room, first.playerId);
+  assert.throws(() => applyBlackjackAction(table.room, first.playerId, { type: "stand" }), /not your turn/);
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" }); // creator 19 stands
+  assert.equal(table.room.turn, first.playerId);
+  applyBlackjackAction(table.room, first.playerId, { type: "hit" }); // to 21, auto-stands
+  assert.equal(table.room.turn, second.playerId);
+  applyBlackjackAction(table.room, second.playerId, { type: "hit" }); // to 21, auto-stands
+  assert.equal(table.room.stage, "settled");
+  assert.equal(blackjackScore(table.room.dealer), 17); // 10+7 stays
+  assert.equal(table.room.dealer.length, 2);
+
+  // every seat resolved against the same AI dealer
+  for (const viewerId of [table.playerId, first.playerId, second.playerId]) {
+    const view = viewBlackjackRoom(table.room, viewerId);
+    assert.equal(view.dealerCards.length, 2);
+    assert.equal(view.dealerScore, 17);
+    assert.equal(view.hand?.result, "win"); // each player beats 17 or holds 21
+    assert.equal(view.myProfit, 50);
+  }
+  assert.equal(table.room.turn, null);
+
+  // the table holds the last hand until every seat picks go again
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  assert.equal(viewBlackjackRoom(table.room, first.playerId).stage, "settled", "the table holds while seats decide");
+  assert.throws(() => applyBlackjackAction(table.room, first.playerId, { type: "bet", amount: 25 }), /Wait for the current hand/);
+  applyBlackjackAction(table.room, first.playerId, { type: "again" });
+  applyBlackjackAction(table.room, second.playerId, { type: "again" });
+  const settled = viewBlackjackRoom(table.room, table.playerId);
   assert.equal(settled.stage, "waiting");
   assert.equal(settled.bettersCount, 0);
   assert.equal(settled.hand, null);
-  assert.equal(settled.drawnCount, 8); // the whole scripted shoe was consumed
+  assert.equal(settled.drawnCount, 10); // the whole scripted shoe consumed
 });
 
-test("the dealer hits soft 17 and stands once hard", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  // Guest stands on 19; dealer is dealt A+6 (soft 17) and must draw: A next makes 18 hard.
-  host.room.shoe = scriptedShoe([[9, "spades"], [10, "hearts"], [14, "clubs"], [6, "diamonds"], [14, "hearts"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  applyBlackjackAction(host.room, guest.playerId, { type: "stand" });
-  assert.equal(host.room.stage, "settled");
-  assert.equal(host.room.dealer.length, 3);
-  assert.equal(blackjackScore(host.room.dealer), 18); // soft 17 was hit, then it stood at 18
-  assert.equal(viewBlackjackRoom(host.room, guest.playerId).hand?.result, "win");
+test("a solo table works: the creator plays alone against the AI dealer", () => {
+  const table = createBlackjackRoom("Host", 2);
+  // creator 9+10 (19) stands; dealer A+6 (soft 17) draws the ace to 18 and stands.
+  table.room.shoe = scriptedShoe([[9, "spades"], [10, "hearts"], [14, "clubs"], [6, "diamonds"], [14, "hearts"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "playing"); // no second player needed to open the table
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" });
+  assert.equal(table.room.stage, "settled");
+  assert.equal(table.room.dealer.length, 3);
+  assert.equal(blackjackScore(table.room.dealer), 18); // soft 17 was hit, then it stood at 18
+  assert.equal(viewBlackjackRoom(table.room, table.playerId).hand?.result, "win");
 });
 
 test("naturals pay 3:2 and a dealer natural pushes them", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  // single player: guest takes cards 1-2 (A+K natural), the dealer takes cards 3-4 (9+8 = 17)
-  host.room.shoe = scriptedShoe([[14, "spades"], [13, "hearts"], [9, "clubs"], [8, "hearts"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 40 });
-  assert.equal(host.room.stage, "settled"); // a natural settles immediately
-  const view = viewBlackjackRoom(host.room, guest.playerId);
+  const table = createBlackjackRoom("Host", 2);
+  // creator: A+K natural; dealer: 9+8 (17)
+  table.room.shoe = scriptedShoe([[14, "spades"], [13, "hearts"], [9, "clubs"], [8, "hearts"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 40 });
+  assert.equal(table.room.stage, "settled"); // a natural settles immediately
+  const view = viewBlackjackRoom(table.room, table.playerId);
   assert.equal(view.myResult, "blackjack");
   assert.equal(view.myProfit, 20); // 3:2 of 40
   assert.equal(view.dealerScore, 17);
   assert.equal(view.dealerCards.length, 2);
 
-  // dealer natural: the guest's natural pushes and a plain 20 loses without turns
-  const host2 = createBlackjackRoom("Host2", 2);
-  const one = joinBlackjackRoom(host2.room.code, "One");
-  const two = joinBlackjackRoom(host2.room.code, "Two");
-  host2.room.shoe = scriptedShoe([[14, "spades"], [13, "hearts"], [10, "clubs"], [7, "diamonds"], [14, "clubs"], [10, "hearts"]]);
-  applyBlackjackAction(host2.room, one.playerId, { type: "bet", amount: 25 });
-  applyBlackjackAction(host2.room, two.playerId, { type: "bet", amount: 25 });
-  assert.equal(host2.room.stage, "settled");
-  const oneView = viewBlackjackRoom(host2.room, one.playerId);
-  const twoView = viewBlackjackRoom(host2.room, two.playerId);
+  // dealer natural: everyone's plain hands lose without turns
+  const table2 = createBlackjackRoom("Host2", 3);
+  const one = joinBlackjackRoom(table2.room.code, "One");
+  const two = joinBlackjackRoom(table2.room.code, "Two");
+  // three seats bet: creator 10+6 (16), one A+10 natural, two 10+9 (19); dealer A+10 natural
+  table2.room.shoe = scriptedShoe([[10, "clubs"], [6, "diamonds"], [14, "clubs"], [10, "hearts"], [10, "diamonds"], [9, "spades"], [14, "spades"], [10, "hearts"]]);
+  applyBlackjackAction(table2.room, table2.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table2.room, one.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table2.room, two.playerId, { type: "bet", amount: 25 });
+  assert.equal(table2.room.stage, "settled"); // the house natural settled the round at once
+  const creatorView = viewBlackjackRoom(table2.room, table2.playerId);
+  const oneView = viewBlackjackRoom(table2.room, one.playerId);
+  const twoView = viewBlackjackRoom(table2.room, two.playerId);
+  assert.equal(twoView.myResult, "lose");
+  assert.equal(creatorView.myResult, "lose");
   assert.equal(oneView.myResult, "push");
   assert.equal(oneView.myProfit, 0);
-  assert.equal(twoView.myResult, "lose");
-  assert.equal(host2.room.turn, null);
+  assert.equal(table2.room.turn, null);
 });
 
 test("doubling doubles the hand bet, draws once, and settles", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  // Guest 9+9 = 18, doubles into 2 -> 20. Dealer 4+8 = 12, draws 3 (15) then 9 (bust at 24).
-  host.room.shoe = scriptedShoe([[9, "spades"], [9, "hearts"], [4, "clubs"], [8, "diamonds"], [2, "spades"], [3, "hearts"], [9, "clubs"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  assert.equal(host.room.stage, "playing");
-  applyBlackjackAction(host.room, guest.playerId, { type: "double" });
-  const hand = host.room.hands[guest.playerId];
+  const table = createBlackjackRoom("Host", 2);
+  // creator 9+9 (18) doubles into 2 -> 20. Dealer 4+8 = 12, draws 3 (15) then 9 (bust at 24).
+  table.room.shoe = scriptedShoe([[9, "spades"], [9, "hearts"], [4, "clubs"], [8, "diamonds"], [2, "spades"], [3, "hearts"], [9, "clubs"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "playing");
+  applyBlackjackAction(table.room, table.playerId, { type: "double" });
+  const hand = table.room.hands[table.playerId];
   assert.equal(hand.bet, 50);
   assert.equal(hand.doubled, true);
   assert.equal(hand.cards.length, 3); // 9+9+2 = 20, stands after the double
-  assert.equal(host.room.stage, "settled");
-  assert.equal(blackjackScore(host.room.dealer), 24);
-  const view = viewBlackjackRoom(host.room, guest.playerId);
+  assert.equal(table.room.stage, "settled");
+  assert.equal(blackjackScore(table.room.dealer), 24);
+  const view = viewBlackjackRoom(table.room, table.playerId);
   assert.equal(view.hand?.result, "win");
   assert.equal(view.myProfit, 50);
-  assert.throws(() => applyBlackjackAction(host.room, guest.playerId, { type: "hit" }), /No hand is running/);
+  assert.throws(() => applyBlackjackAction(table.room, table.playerId, { type: "hit" }), /No hand is running/);
 });
 
-test("busted tables never make the dealer draw", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  // guest [10♠,10♥] busts on the very first hit; the dealer's own pair [10♣,10♦] stays untouched
-  host.room.shoe = scriptedShoe([[10, "spades"], [10, "hearts"], [10, "clubs"], [10, "diamonds"], [9, "spades"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  applyBlackjackAction(host.room, guest.playerId, { type: "hit" }); // 29 -> bust
-  assert.equal(host.room.stage, "settled");
-  assert.equal(host.room.dealer.length, 2); // no live hand left, so no dealer draw
-  assert.equal(viewBlackjackRoom(host.room, guest.playerId).hand?.result, "bust");
-  assert.equal(viewBlackjackRoom(host.room, guest.playerId).dealerScore, 20); // revealed at settle
+test("busted tables never make the AI dealer draw", () => {
+  const table = createBlackjackRoom("Host", 2);
+  // creator busts on the very first hit; the dealer's own pair stays untouched
+  table.room.shoe = scriptedShoe([[10, "spades"], [10, "hearts"], [10, "clubs"], [10, "diamonds"], [9, "spades"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, table.playerId, { type: "hit" }); // 29 -> bust
+  assert.equal(table.room.stage, "settled");
+  assert.equal(table.room.dealer.length, 2); // no live hand left, so no dealer draw
+  assert.equal(viewBlackjackRoom(table.room, table.playerId).hand?.result, "bust");
+  assert.equal(viewBlackjackRoom(table.room, table.playerId).dealerScore, 20); // revealed at settle
+});
+
+
+test("wait hands: sitting out skips the deal unless somebody bet first", () => {
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  assert.throws(() => { applyBlackjackAction(table.room, table.playerId, { type: "wait" }); }, /somebody else posts a bet/);
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [8, "diamonds"], [3, "clubs"]]);
+  // order: creator K9 (19) stands, guest dealt 6+10 (16) stands on 24?? no — 16 stands; dealer J8 (18) wins
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  const view = viewBlackjackRoom(table.room, table.playerId);
+  assert.ok(view.players.find((player) => player.id === table.playerId)?.sittingOut === false);
+  // the creator sits out AFTER the guest bets, so the deal fires with guest-only cards
+  applyBlackjackAction(table.room, table.playerId, { type: "wait" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" });
+  assert.equal(viewBlackjackRoom(table.room, table.playerId).stage, "settled");
+  const settled = viewBlackjackRoom(table.room, table.playerId);
+  assert.equal(settled.sittingOut, true, "the viewer sat out");
+  assert.equal(settled.hand, null, "no cards when sitting out");
+  assert.equal(settled.players.find((player) => player.id === table.playerId)?.hand, null);
+  const guestHand = settled.players.find((player) => player.id === guest.playerId)?.hand;
+  assert.equal(guestHand?.cards.length, 2);
+  assert.ok(guestHand.cards.every((card) => table.room.shoe.includes(card) === false), "the guest owns the dealt cards");
+});
+
+test("go again holds the table until every seat picks, then bets reopen", () => {
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [8, "diamonds"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  // creator K9 (19) stands; guest 6+10 (16) stands; dealer J8 (18) wins both
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" });
+  assert.equal(table.room.stage, "settled");
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  assert.equal(table.room.stage, "settled", "the table holds on the felt for the other seat");
+  assert.equal(table.room.hands[table.playerId].cards.length, 2, "the settled hand stays on display");
+  assert.throws(() => applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 }), /Wait for the current hand/);
+  applyBlackjackAction(table.room, guest.playerId, { type: "again" });
+  assert.equal(table.room.stage, "waiting");
+  assert.equal(table.room.hands[guest.playerId], undefined, "fresh bet slate");
+});
+
+test("back to lobby frees the seat wherever the table stands", () => {
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  table.room.shoe = scriptedShoe([[13, "spades"], [9, "hearts"], [6, "diamonds"], [10, "clubs"], [10, "hearts"], [8, "diamonds"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" });
+  assert.equal(table.room.stage, "settled");
+  // settling out of the results: the guest leaves before the vote completes
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "leave" });
+  assert.equal(table.room.players.map((player) => player.id).includes(guest.playerId), false);
+  assert.equal(table.room.stage, "waiting", "the remaining go-again vote reopens the table");
+  assert.equal(table.room.hands[guest.playerId], undefined);
 });
 
 test("the shoe reshuffles mid-deal after 364 draws", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  // a full scripted first hand: guest 19 against a dealer 18, then settle
-  host.room.shoe = scriptedShoe([[10, "spades"], [9, "hearts"], [10, "clubs"], [8, "diamonds"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  assert.equal(host.room.stage, "playing");
-  applyBlackjackAction(host.room, guest.playerId, { type: "stand" }); // 19; the dealer's 18 already stands
-  assert.equal(host.room.stage, "settled");
-  applyBlackjackAction(host.room, guest.playerId, { type: "settle" });
-  assert.equal(host.room.stage, "waiting");
-  const before = host.room.shoe; // the scripted shoe is spent
-  host.room.drawnCount = POKER_RESHUFFLE_AT; // force the reshuffle before the next deal
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  assert.notEqual(host.room.shoe, before);
-  assert.equal(host.room.drawnCount, 4); // the fresh shoe dealt two + two
-  assert.equal(host.room.shoe.length, POKER_SHOE_SIZE - 4);
-  assert.equal(host.room.handNumber, 2);
+  const table = createBlackjackRoom("Host", 2);
+  table.room.shoe = scriptedShoe([[10, "spades"], [9, "hearts"], [10, "clubs"], [8, "diamonds"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "playing");
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" }); // 19; the dealer's 18 already stands
+  assert.equal(table.room.stage, "settled");
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  assert.equal(table.room.stage, "waiting");
+  const before = table.room.shoe;
+  table.room.drawnCount = POKER_RESHUFFLE_AT; // force the reshuffle before the next deal
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  assert.notEqual(table.room.shoe, before);
+  assert.equal(table.room.drawnCount, 4); // the fresh shoe dealt two + two
+  assert.equal(table.room.shoe.length, POKER_SHOE_SIZE - 4);
+  assert.equal(table.room.handNumber, 2);
 });
 
-test("spectators see everything except the hole card and cannot touch the table", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const guest = joinBlackjackRoom(host.room.code, "Guest");
-  const watcher = spectateBlackjackRoom(host.room.code, "Watcher");
-  host.room.shoe = scriptedShoe([[10, "spades"], [10, "hearts"], [9, "clubs"], [9, "diamonds"], [10, "clubs"], [10, "diamonds"]]);
-  applyBlackjackAction(host.room, guest.playerId, { type: "bet", amount: 25 });
-  const watcherView = viewBlackjackRoom(host.room, watcher.playerId);
+test("spectators see the full table and cannot touch it", () => {
+  const table = createBlackjackRoom("Host", 2);
+  table.room.shoe = scriptedShoe([[10, "spades"], [10, "hearts"], [9, "clubs"], [9, "diamonds"], [10, "clubs"], [10, "diamonds"]]);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  const watcher = spectateBlackjackRoom(table.room.code, "Watcher");
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  const watcherView = viewBlackjackRoom(table.room, watcher.playerId);
   assert.equal(watcherView.role, "spectator");
-  assert.equal(watcherView.dealerCards.length, 1);
+  assert.equal(watcherView.dealerCards.length, 1); // hole still hidden from spectators
   assert.equal(watcherView.hand, null);
-  const holeCard = host.room.dealer[1];
+  const holeCard = table.room.dealer[1];
   assert.equal(JSON.stringify(watcherView).includes(JSON.stringify(holeCard)), false, "hole card leaked");
-  assert.throws(() => applyBlackjackAction(host.room, watcher.playerId, { type: "hit" }), /not at this table/);
+  // spectators still see every player's full hand
+  const creatorCards = table.room.hands[table.playerId].cards;
+  assert.deepEqual(watcherView.players.find((player) => player.id === table.playerId)?.hand?.cards, creatorCards);
+  assert.throws(() => applyBlackjackAction(table.room, watcher.playerId, { type: "hit" }), /not at this table/);
 });
 
 test("joining mid-hand is refused; the table reopens after everyone settles", () => {
-  const host = createBlackjackRoom("Host", 2);
-  const player = joinBlackjackRoom(host.room.code, "Player");
-  host.room.shoe = scriptedShoe([[2, "spades"], [3, "hearts"], [10, "clubs"], [4, "diamonds"], [5, "spades"], [6, "hearts"], [10, "diamonds"]]);
-  applyBlackjackAction(host.room, player.playerId, { type: "bet", amount: 25 });
-  assert.equal(host.room.stage, "playing"); // 5, dealer 10+4 = 14 draws to 17+
-  assert.throws(() => joinBlackjackRoom(host.room.code, "Interloper"), /A hand is running/);
-  applyBlackjackAction(host.room, player.playerId, { type: "stand" }); // 5
-  assert.equal(host.room.stage, "settled");
-  assert.throws(() => joinBlackjackRoom(host.room.code, "StillSettling"), /A hand is running/);
-  applyBlackjackAction(host.room, player.playerId, { type: "settle" });
-  const late = joinBlackjackRoom(host.room.code, "LateJoiner");
-  assert.equal(host.room.players.length, 2);
-  assert.equal(getBlackjackRoom(host.room.code)!.players.length, 2);
-  viewBlackjackRoom(host.room, late.playerId);
+  const table = createBlackjackRoom("Host", 3);
+  const guest = joinBlackjackRoom(table.room.code, "Guest");
+  // creator 2+3 (5) stands into a dealer 19; guest 10+10 (20) wins
+  table.room.shoe = scriptedShoe([[2, "spades"], [3, "hearts"], [10, "clubs"], [10, "diamonds"], [10, "hearts"], [9, "clubs"]]);
+  applyBlackjackAction(table.room, table.playerId, { type: "bet", amount: 25 });
+  applyBlackjackAction(table.room, guest.playerId, { type: "bet", amount: 25 });
+  assert.equal(table.room.stage, "playing"); // creator 5, guest 20; dealer 10+4 draws to 19
+  assert.throws(() => joinBlackjackRoom(table.room.code, "Interloper"), /A hand is running/);
+  assert.equal(table.room.turn, table.playerId); // seat order: the creator acts first
+  applyBlackjackAction(table.room, table.playerId, { type: "stand" }); // creator 5
+  applyBlackjackAction(table.room, guest.playerId, { type: "stand" }); // guest 20
+  assert.equal(table.room.stage, "settled");
+  assert.throws(() => joinBlackjackRoom(table.room.code, "StillSettling"), /A hand is running/);
+  applyBlackjackAction(table.room, table.playerId, { type: "again" });
+  applyBlackjackAction(table.room, guest.playerId, { type: "again" });
+  const late = joinBlackjackRoom(table.room.code, "LateJoiner");
+  assert.equal(table.room.players.length, 3);
+  assert.equal(getBlackjackRoom(table.room.code)!.players.length, 3);
+  viewBlackjackRoom(table.room, late.playerId);
 });
