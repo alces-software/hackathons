@@ -345,6 +345,220 @@ export const COSMETIC_CATALOG: CosmeticItem[] = [
       cardBackIcon: "⚓",
     },
   },
+  // Car Match Pass — the Jam Garage automotive ladder. Pass-exclusive: never sold, never in loot boxes.
+  {
+    id: "roadside-spare-badge", name: "Roadside Spare", icon: "🛞", price: 500, tier: "lodge", kind: "badge", passReward: true,
+    blurb: "A fresh spare and a steady hand. Car Match Pass free level 5.",
+  },
+  {
+    id: "piston-champ-title", name: "Piston Champ", icon: "🔧", price: 900, tier: "trophy", kind: "title", label: "Piston Champ", passReward: true,
+    blurb: "Torque talk at every table. Car Match Pass free level 12.",
+  },
+  {
+    id: "valet-mint-dice", name: "Valet Mint Dice", icon: "🎲", price: 1100, tier: "trophy", kind: "craps-dice", passReward: true,
+    blurb: "Fresh-off-the-lot pips: paint-shop green, champagne ace. Car Match Pass free level 20.",
+    diceStyles: { pip: "bg-emerald-500", acePip: "bg-[#fbbf24]" },
+  },
+  {
+    id: "traffic-light-wheel", name: "Traffic Light Wheel", icon: "🚦", price: 2200, tier: "legend", kind: "roulette-wheel", passReward: true,
+    blurb: "Pockets that run red, amber and green like the strip at rush hour. Car Match Pass free level 27.",
+    wheelStyles: {
+      pockets: { red: "#ff4d5e", black: "#1c2333", green: "#32c56b" },
+      woodFrom: "#3b465e", woodTo: "#1b2233",
+      trackFrom: "#101828", trackTo: "#31405c",
+      accent: "#ffc928", spoke: "#f4f7ff",
+    },
+  },
+  {
+    id: "pit-lane-table", name: "Pit Lane Table", icon: "🏁", price: 2600, tier: "legend", kind: "blackjack-table", passReward: true,
+    blurb: "Asphalt felt, checkered card back — hits like a tire stop. Car Match Pass free level 35.",
+    tableStyles: {
+      feltClass: "border-sky-300/15 bg-[#141b2b]/85",
+      cardBackClass: "border-2 border-white/50 bg-[repeating-conic-gradient(#e5e7eb_0_25%,#111827_0_50%)] bg-[length:16px_16px] shadow-xl",
+      cardBackIcon: "🏁",
+    },
+  },
+  {
+    id: "jam-garage-badge", name: "Jam Garage Badge", icon: "🚗", price: 900, tier: "lodge", kind: "badge", passReward: true,
+    blurb: "Pit-crew issue. Car Match Pass level 1 starting-set piece.",
+  },
+  {
+    id: "jam-garage-title", name: "Jam Garage Title", icon: "🚗", price: 1100, tier: "lodge", kind: "title", label: "Jam Garage", passReward: true,
+    blurb: "First in the lot, first to the payout. Car Match Pass level 1 starting-set piece.",
+  },
+  {
+    id: "checkered-flag-badge", name: "Checkered Flag Badge", icon: "🏁", price: 1300, tier: "trophy", kind: "badge", passReward: true,
+    blurb: "Worn by whoever crosses first. Car Match Pass premium level 11.",
+  },
+  {
+    id: "mystery-shuttle-title", name: "Mystery Shuttle", icon: "🚐", price: 1400, tier: "trophy", kind: "title", label: "Mystery Shuttle", passReward: true,
+    blurb: "Nobody knows what's under the tarp. Car Match Pass premium level 17.",
+  },
+  {
+    id: "jam-garage-deck", name: "Jam Garage Deck", icon: "🚙", price: 1300, tier: "trophy", kind: "uno-card-skin", passReward: true,
+    blurb: "Eight factory paints straight off the lot. Car Match Pass premium level 6.",
+    cardStyles: {
+      red: "bg-[#ff4d5e] text-white",
+      yellow: "bg-[#ffc928] text-[#2b2202]",
+      green: "bg-[#32c56b] text-white",
+      blue: "bg-[#2f8cff] text-white",
+      wild: "bg-[conic-gradient(#ff4d5e_0_25%,#ffc928_0_50%,#32c56b_0_75%,#2f8cff_0_100%)] text-[#1b2333] [text-shadow:0_1px_3px_rgba(255,255,255,0.55)]",
+    },
+    hiddenStyle: "border-2 border-white/50 bg-gradient-to-br from-[#31405c] to-[#0d1420] shadow-xl",
+  },
+  {
+    id: "tail-light-dice", name: "Tail Light Dice", icon: "🚨", price: 1500, tier: "legend", kind: "craps-dice", passReward: true,
+    blurb: "Pips that glow like brake lights at a red. Car Match Pass premium level 23.",
+    diceStyles: { pip: "bg-[#ff4d5e]", acePip: "bg-orange-400" },
+  },
+  {
+    id: "neon-underglow-wheel", name: "Neon Underglow Wheel", icon: "💠", price: 2800, tier: "legend", kind: "roulette-wheel", passReward: true,
+    blurb: "Street-legends palette: violet pockets, cyan underglow. Car Match Pass premium level 30.",
+    wheelStyles: {
+      pockets: { red: "#ff6fc4", black: "#141031", green: "#19c7d4" },
+      woodFrom: "#7c3aed", woodTo: "#2e1065",
+      trackFrom: "#0b1020", trackTo: "#3b1f7a",
+      accent: "#22d3ee", spoke: "#a5f3fc",
+    },
+  },
+  {
+    id: "grand-prix-felt", name: "Grand Prix Felt", icon: "🏎️", price: 3200, tier: "legend", kind: "blackjack-table", passReward: true,
+    blurb: "Race-day red felt with a starting-grid card back. Car Match Pass premium level 38.",
+    tableStyles: {
+      feltClass: "border-red-300/20 bg-[#3d1218]/85",
+      cardBackClass: "border-2 border-amber-200/50 bg-gradient-to-br from-red-950 to-[#1a0a0d] shadow-xl",
+      cardBackIcon: "🏎️",
+    },
+  },
+  {
+    id: "grand-prix-badge", name: "Grand Prix Badge", icon: "🏆", price: 3500, tier: "legend", kind: "badge", passReward: true,
+    blurb: "Champagne optional. Car Match Pass level 40 reward.",
+  },
+  {
+    id: "grand-prix-title", name: "Grand Prix Title", icon: "🏆", price: 4000, tier: "legend", kind: "title", label: "Grand Prix", passReward: true,
+    blurb: "Every hand is pole position. Car Match Pass level 40 reward.",
+  },
+  {
+    id: "grand-prix-card-skin", name: "Grand Prix Deck", icon: "🏎️", price: 1400, tier: "legend", kind: "uno-card-skin", passReward: true,
+    blurb: "Livery cards for the whole grid — every colour a different team.",
+    cardStyles: {
+      red: "bg-[#d61f2b] text-white",
+      yellow: "bg-[#ffb800] text-[#241a00]",
+      green: "bg-[#00843d] text-white",
+      blue: "bg-[#0057b8] text-white",
+      wild: "bg-[conic-gradient(#d61f2b_0_25%,#ffb800_0_50%,#00843d_0_75%,#0057b8_0_100%)] text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]",
+    },
+    hiddenStyle: "border-2 border-amber-200/40 bg-[repeating-conic-gradient(#e5e7eb_0_25%,#111827_0_50%)] bg-[length:14px_14px] shadow-xl",
+  },
+  {
+    id: "grand-prix-dice", name: "Grand Prix Dice", icon: "🏁", price: 1100, tier: "legend", kind: "craps-dice", passReward: true,
+    blurb: "Flag-marshalled pips: starting-lights green, finish-line amber.",
+    diceStyles: { pip: "bg-[#00843d]", acePip: "bg-amber-400" },
+  },
+  {
+    id: "grand-prix-wheel", name: "Grand Prix Wheel", icon: "🏁", price: 2800, tier: "legend", kind: "roulette-wheel", passReward: true,
+    blurb: "Circuit paint, sponsor trim, victory-lane spin.",
+    wheelStyles: {
+      pockets: { red: "#d61f2b", black: "#101828", green: "#00843d" },
+      woodFrom: "#101828", woodTo: "#05080f",
+      trackFrom: "#1b2233", trackTo: "#31405c",
+      accent: "#ffb800", spoke: "#ffe08a",
+    },
+  },
+  {
+    id: "grand-prix-table", name: "Grand Prix Table", icon: "🏎️", price: 1500, tier: "legend", kind: "blackjack-table", passReward: true,
+    blurb: "Paddock felt with a checkered-flag card back.",
+    tableStyles: {
+      feltClass: "border-amber-200/15 bg-[#0f2136]/85",
+      cardBackClass: "border-2 border-red-300/50 bg-gradient-to-br from-[#101828] to-[#4a0d15] shadow-xl",
+      cardBackIcon: "🏎️",
+    },
+  },
+  // Second-wave gift shop stock — purchasable only, never pass rewards.
+  { id: "donut-dozen", name: "Donut Dozen", icon: "🍩", price: 320, tier: "lodge", kind: "badge", rental: { hours: 24 }, permanentPrice: 900,
+    blurb: "A dozen hole-y good-luck charms from the counter." },
+  { id: "loon-charm", name: "Common Loon", icon: "🦆", price: 600, tier: "lodge", kind: "badge",
+    blurb: "A loon's call across the water and across the table." },
+  { id: "top-shelf-puck", name: "Top Shelf Puck", icon: "🏒", price: 850, tier: "trophy", kind: "badge",
+    blurb: "Table-tough luck, chipped in and ready." },
+  { id: "northern-salute", name: "Salute of the North", icon: "🫡", price: 1600, tier: "trophy", kind: "badge",
+    blurb: "A crisp nod to the true north, strong and free." },
+  { id: "certified-nice", name: "Certified Nice", icon: "😇", price: 450, tier: "lodge", kind: "title", label: "Certified Nice",
+    blurb: "Say sorry after every blackjack — win or lose." },
+  { id: "pond-hockey", name: "Pond Hockey", icon: "🏒", price: 500, tier: "lodge", kind: "title", label: "Pond Hockey", rental: { hours: 168 }, permanentPrice: 1500,
+    blurb: "Two nets, one river, no refs." },
+  { id: "tundra-tycoon", name: "Tundra Tycoon", icon: "🏔️", price: 1600, tier: "trophy", kind: "title", label: "Tundra Tycoon",
+    blurb: "Permafrost profits, warm-table manners." },
+  { id: "riverboat-gambler", name: "Riverboat Gambler", icon: "⛴️", price: 2400, tier: "legend", kind: "title", label: "Riverboat Gambler",
+    blurb: "Paddle past every prairie payout." },
+  {
+    id: "tartan-deck", name: "Timberjack Deck", icon: "🪓", price: 1500, tier: "trophy", kind: "uno-card-skin",
+    blurb: "Lumberjack plaids for every colour of tree you call.",
+    cardStyles: {
+      red: "bg-[repeating-linear-gradient(45deg,#b91c1c_0_8px,#450a0a_8px_16px)] text-red-50",
+      yellow: "bg-[repeating-linear-gradient(45deg,#d97706_0_8px,#78350f_8px_16px)] text-amber-100",
+      green: "bg-[repeating-linear-gradient(45deg,#15803d_0_8px,#14532d_8px_16px)] text-emerald-50",
+      blue: "bg-[repeating-linear-gradient(45deg,#1d4ed8_0_8px,#172554_8px_16px)] text-blue-50",
+      wild: "bg-[conic-gradient(#b91c1c_0_25%,#d97706_0_50%,#15803d_0_75%,#1d4ed8_0_100%)] text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]",
+    },
+    hiddenStyle: "border-2 border-red-300/40 bg-[repeating-conic-gradient(#b91c1c_0_25%,#450a0a_0_50%)] bg-[length:16px_16px] shadow-xl",
+  },
+  {
+    id: "nanook-deck", name: "Nanook Deck", icon: "🐻‍❄️", price: 2400, tier: "legend", kind: "uno-card-skin",
+    blurb: "Arctic daylight palettes dealt straight off the floe.",
+    cardStyles: {
+      red: "bg-gradient-to-br from-rose-500 to-rose-800 text-white",
+      yellow: "bg-gradient-to-br from-amber-300 to-amber-600 text-amber-950",
+      green: "bg-gradient-to-br from-emerald-400 to-emerald-700 text-emerald-950",
+      blue: "bg-gradient-to-br from-sky-500 to-indigo-800 text-white",
+      wild: "bg-[conic-gradient(#f43f5e_0_25%,#fbbf24_0_50%,#34d399_0_75%,#60a5fa_0_100%)] text-[#0c1c2e] [text-shadow:0_1px_3px_rgba(255,255,255,0.6)]",
+    },
+    hiddenStyle: "border-2 border-sky-200/50 bg-gradient-to-br from-cyan-950 to-slate-900 shadow-xl",
+  },
+  { id: "ember-dice", name: "Campfire Dice", icon: "🔥", price: 800, tier: "trophy", kind: "craps-dice",
+    blurb: "Glowing embers that roll hotter on a hot streak.",
+    diceStyles: { pip: "bg-orange-600", acePip: "bg-red-700" } },
+  { id: "rink-dice", name: "Rink Dice", icon: "🏒", price: 950, tier: "trophy", kind: "craps-dice",
+    blurb: "Chilly blue pips with a faceoff-red ace — icing is legal here.",
+    diceStyles: { pip: "bg-sky-700", acePip: "bg-red-600" } },
+  {
+    id: "loonie-wheel", name: "Loonie Wheel", icon: "🪙", price: 3000, tier: "legend", kind: "roulette-wheel",
+    blurb: "A golden rim struck for luck worth a single buck.",
+    wheelStyles: {
+      pockets: { red: "#dc2626", black: "#1c1917", green: "#065f46" },
+      woodFrom: "#ca8a04", woodTo: "#713f12",
+      trackFrom: "#1e293b", trackTo: "#475569",
+      accent: "#facc15", spoke: "#fef08a",
+    },
+  },
+  {
+    id: "sawmill-wheel", name: "Sawmill Wheel", icon: "🪵", price: 1900, tier: "trophy", kind: "roulette-wheel",
+    blurb: "Fresh-cut lumber tones that spin like a mill wheel.",
+    wheelStyles: {
+      pockets: { red: "#be123c", black: "#292524", green: "#166534" },
+      woodFrom: "#b45309", woodTo: "#582b12",
+      trackFrom: "#3f2a12", trackTo: "#6b4423",
+      accent: "#fbbf24", spoke: "#fef3c7",
+    },
+  },
+  {
+    id: "parlour-felt", name: "Parlour Felt", icon: "🧣", price: 450, tier: "lodge", kind: "blackjack-table", rental: { hours: 24 }, permanentPrice: 1200,
+    blurb: "Wine-dark parlour felt with a tartan card back, for a day.",
+    tableStyles: {
+      feltClass: "border-rose-300/15 bg-[#3a1418]/85",
+      cardBackClass: "border-2 border-rose-200/50 bg-[repeating-conic-gradient(#9f1239_0_25%,#1c1917_0_50%)] bg-[length:18px_18px] shadow-xl",
+      cardBackIcon: "🧣",
+    },
+  },
+  {
+    id: "lake-louise-felt", name: "Lake Louise Felt", icon: "🏔️", price: 2900, tier: "legend", kind: "blackjack-table",
+    blurb: "Glacial teal felt, cold and clear through every hand.",
+    tableStyles: {
+      feltClass: "border-cyan-300/15 bg-[#0e3a4d]/85",
+      cardBackClass: "border-2 border-cyan-200/50 bg-gradient-to-br from-cyan-950 to-[#0b2a3b] shadow-xl",
+      cardBackIcon: "🏔️",
+    },
+  },
 ];
 
 export function findCosmetic(id: string): CosmeticItem | null {

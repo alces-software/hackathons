@@ -17,19 +17,20 @@ import {
 } from "./cosmetics.ts";
 import { COSMETIC_CATALOG, PASS_CATALOG, SHOP_CATALOG, findCosmetic, findCosmeticTitle, permanentPriceCosmetic } from "./cosmeticsCatalog.ts";
 import { passRewardForLevel } from "./battlepass.ts";
+import { PASS_PROFILES } from "./battlepassConstants.ts";
 
 // COSMETICS_FILE and UNO_SESSION_SECRET come from the test:cosmetics npm script, before this
 // module (and its file-path binding) loads.
 rmSync(".data/test-cosmetics.json", { force: true });
-test("catalog has 50 items with unique ids and a shop/pass split", () => {
-  assert.equal(COSMETIC_CATALOG.length, 50);
-  assert.equal(new Set(COSMETIC_CATALOG.map((item) => item.id)).size, 50);
-  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "badge").length, 16);
-  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "title").length, 10);
-  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "uno-card-skin").length, 8);
-  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "craps-dice").length, 6);
-  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "roulette-wheel").length, 5);
-  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "blackjack-table").length, 5);
+test("catalog has only unique ids and a clean shop/pass split", () => {
+  assert.equal(COSMETIC_CATALOG.length, PASS_CATALOG.length + SHOP_CATALOG.length);
+  assert.equal(new Set(COSMETIC_CATALOG.map((item) => item.id)).size, COSMETIC_CATALOG.length);
+  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "badge").length, 24);
+  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "title").length, 18);
+  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "uno-card-skin").length, 12);
+  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "craps-dice").length, 11);
+  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "roulette-wheel").length, 10);
+  assert.equal(COSMETIC_CATALOG.filter((item) => item.kind === "blackjack-table").length, 10);
   for (const item of COSMETIC_CATALOG) {
     if (item.kind === "uno-card-skin") {
       assert.ok(item.cardStyles, `${item.id} must define cardStyles`);
@@ -51,11 +52,16 @@ test("catalog has 50 items with unique ids and a shop/pass split", () => {
   assert.ok(PASS_CATALOG.length > 0 && SHOP_CATALOG.length > 0);
   for (const item of PASS_CATALOG) assert.ok(item.passReward, `${item.id} must be flagged passReward`);
   for (const item of SHOP_CATALOG) assert.ok(!item.passReward, `${item.id} must not be flagged passReward`);
-  // Every level's cosmetic reward must exist in the catalog (catches ladder/catalog drift on both tracks).
-  for (const level of [5, 10, 15, 20, 25, 30, 34, 39]) {
-    const reward = passRewardForLevel(level).free;
-    assert.ok(reward && "cosmeticId" in reward && reward.cosmeticId, `free level ${level} must carry a cosmetic`);
-    assert.ok(findCosmetic(reward.cosmeticId), `${reward.cosmeticId} (free level ${level}) missing from catalog`);
+  // Every level's cosmetic reward must exist in the catalog (catches ladder/catalog drift on
+  // both tracks, both passes).
+  for (const profile of PASS_PROFILES) {
+    for (const level of [1, 5, 6, 10, 11, 12, 15, 17, 20, 23, 25, 27, 30, 34, 35, 38, 39]) {
+      const reward = passRewardForLevel(profile, level);
+      for (const spec of [reward.free, reward.premium]) {
+        if (!spec || !("cosmeticId" in spec) || !spec.cosmeticId) continue;
+        assert.ok(findCosmetic(spec.cosmeticId), `${spec.cosmeticId} (${profile.id} level ${level}) missing from catalog`);
+      }
+    }
   }
   // Pass sets (Voyager starter, Lord Nelson finale) are pass-only across every slot.
   assert.ok(["voyager-badge", "voyager-title", "lord-nelson-badge", "lord-nelson-title", "lord-nelson-dice", "lord-nelson-wheel", "lord-nelson-table", "lord-nelson-card-skin"].every((id) => !SHOP_CATALOG.some((item) => item.id === id)));

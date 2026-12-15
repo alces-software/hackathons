@@ -4,40 +4,53 @@ import {
   slotForKind,
   type CosmeticSlot,
 } from "./cosmeticsCatalog.ts";
-import { grantCosmetic } from "./cosmetics.ts";
+import { grantCosmetic, resetInventoriesForTests } from "./cosmetics.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/* ---------- Alces Pass: XP ladder, tracks and rewards (server-side store) ---------- */
+/* ---------- Alces Passes: XP ladders, tracks and rewards (server-side store) ---------- */
 
 /**
- * The Alces Pass is a free + premium two-track ladder over "season XP". XP is earned from
- * settled bets (every moose buck staked earns one XP — see app/api/banking/transfer/route.ts),
- * so the pass pays players back for playing without changing any game odds.
+ * Every pass is a free + premium two-track ladder over "season XP". XP is earned from settled
+ * bets (every moose buck staked earns one XP — see app/api/banking/transfer/route.ts) and goes
+ * to whichever pass the player selected as active, so the passes pay players back for playing
+ * without changing any game odds.
  *
- * State lives server-side in .data/battlepass.json (env override BATTLEPASS_FILE for tests),
- * so a cookie wipe or browser refresh never loses progress or claimed rewards.
+ * State lives server-side in .data/battlepass.json (env override BATTLEPASS_FILE for tests), so
+ * a cookie wipe or browser refresh never loses progress or claimed rewards. Passing never
+ * expires: retired ladders stay claimable forever, and premium purchases unlock per player+pass
+ * (never re-charged, never re-billed).
  */
 
-// Client-safe copies of the pass constants live in ./battlepassConstants.ts (no node:fs here so
-// the pass page can import them); re-export from there to keep one source of truth.
+// Client-safe pass profiles live in ./battlepassConstants.ts (no node:fs there). The server
+// imports the same registry so a profile can never drift between page and store.
 import {
+  PASS_PROFILES,
+  passProfile,
   BATTLEPASS_LEVELS,
   XpPerLevel,
   XP_PER_BUCK,
-  PREMIUM_PRICE,
   PREMIUM_LEVEL,
-  FREE_COSMETIC_LEVELS,
-  PREMIUM_COSMETIC_LEVELS,
+  NELSON_SET_ITEMS,
+  VOYAGER_SET_ITEMS,
+  JAM_SET_ITEMS,
+  GRAND_PRIX_SET_ITEMS,
+  type PassId,
+  type PassProfile,
 } from "./battlepassConstants.ts";
 
-// Re-export so existing server imports of these constants keep resolving through this module.
+// Re-exports so existing server imports of these names keep resolving through this module.
 export {
   BATTLEPASS_LEVELS,
   XpPerLevel,
   XP_PER_BUCK,
-  PREMIUM_PRICE,
   PREMIUM_LEVEL,
+  NELSON_SET_ITEMS,
+  VOYAGER_SET_ITEMS,
+  JAM_SET_ITEMS,
+  GRAND_PRIX_SET_ITEMS,
+  PASS_PROFILES,
+  passProfile,
 };
 
 /** Cumulative XP needed to START each level: levelThresholds[0] = 0 (level 1) … [LEVELS-1] = max. */
@@ -59,62 +72,39 @@ const levelForXp = (xp: number): number => {
 };
 
 export type RewardSpec = { mooseBucks?: number; cosmeticId?: string };
-export type PassSetId = "voyager" | "lord-nelson";
-export type PremiumSetReward = { set: PassSetId };
+/** Set handle inside a ladder definition: "starter" (level 1) or "grand" (top level). */
+export type PremiumSetReward = { set: LevelSetHandle };
+export type LevelSetHandle = "starter" | "grand";
 export type TrackReward = { level: number; free: RewardSpec | null; premium: PremiumSetReward | RewardSpec | null };
-export const NELSON_BADGE = "lord-nelson-badge";
-export const NELSON_TITLE = "lord-nelson-title";
-export const NELSON_SKINS = ["lord-nelson-card-skin", "lord-nelson-dice", "lord-nelson-wheel", "lord-nelson-table"] as const;
-/** Every cosmetic the Lord Nelson set grants (badge + title + one skin per cosmetic slot). */
-export const NELSON_SET_ITEMS = [NELSON_BADGE, NELSON_TITLE, ...NELSON_SKINS] as const;
 
-/** Level-1 premium starter set: a matching badge and title, granted from the moment the pass is bought. */
-export const VOYAGER_BADGE = "voyager-badge";
-export const VOYAGER_TITLE = "voyager-title";
-export const VOYAGER_SET_ITEMS = [VOYAGER_BADGE, VOYAGER_TITLE] as const;
+export type SetRewards = { setLabel: string; blurb: string; itemIds: readonly string[] };
+export type PassSetIds = { starterSet: SetRewards; grandSet: SetRewards };
 
-/** Pass set registry: label shown on the pass page, blurb for the preview, and the level that grants the set. */
-const PREMIUM_SETS: Record<PassSetId, { label: string; blurb: string; level: number }> = {
-  voyager: { label: "The Voyager set", blurb: "The starter set — a matching badge and title to open the premium track with.", level: 1 },
-  "lord-nelson": { label: "The Lord Nelson set", blurb: "The badge, the title, and a skin for every game with cosmetics.", level: PREMIUM_LEVEL },
-};
-/** Cosmetics granted by each pass set (each entry covers its own cosmetic slot). */
-const SET_ITEMS: Record<PassSetId, readonly string[]> = {
-  voyager: VOYAGER_SET_ITEMS,
-  "lord-nelson": NELSON_SET_ITEMS,
-};
-
-/** Refuses unknown sets so a typo can never resolve to a silently empty reward. */
-export function premiumSetReward(setId: PassSetId): PremiumSetReward {
-  if (!PREMIUM_SETS[setId]) throw new Error(`Unknown Alces Pass set: ${setId}`);
-  return { set: setId };
+/** Set ids a pass grants, derived from its profile (pass page + claim resolution agree). */
+export function passSetIds(profile: PassProfile): PassSetIds {
+  return { starterSet: profile.starterSet, grandSet: profile.grandSet };
 }
 
-
 /** Free-track reward at one level: cosmetics and buck milestones only — blank tiers keep the pass profitable for the casino. */
-const FREE_MONEY_LEVELS: Record<number, number> = { 1: 50, 12: 100, 24: 100, 36: 150, 40: 400 };
-const freeRewardForLevel = (level: number): RewardSpec | null => {
-  if (FREE_MONEY_LEVELS[level]) return { mooseBucks: FREE_MONEY_LEVELS[level] };
-  const cosmetic = FREE_COSMETIC_LEVELS.find((entry) => entry.level === level);
+const freeRewardForLevel = (profile: PassProfile, level: number): RewardSpec | null => {
+  if (profile.freeMoneyLevels[level]) return { mooseBucks: profile.freeMoneyLevels[level] };
+  const cosmetic = profile.freeCosmeticLevels.find((entry) => entry.level === level);
   return cosmetic ? { cosmeticId: cosmetic.cosmeticId } : null;
 };
 
-
-
-/** Premium-track reward at one level: set at 1 and 40, pass-exclusive cosmetics at key levels, buck milestones elsewhere, blank in between. */
-const PREMIUM_MONEY_LEVELS: Record<number, number> = { 6: 100, 13: 100, 18: 100, 23: 100, 28: 100, 33: 100, 38: 100 };
-const premiumRewardForLevel = (level: number): PremiumSetReward | RewardSpec | null => {
-  if (level === PREMIUM_LEVEL) return premiumSetReward("lord-nelson");
-  if (level === 1) return premiumSetReward("voyager");
-  const cosmetic = PREMIUM_COSMETIC_LEVELS.find((entry) => entry.level === level);
+/** Premium-track reward at one level: starter set at 1, grand set at the top, cosmetic milestones and buck checkpoints in between. */
+const premiumRewardForLevel = (profile: PassProfile, level: number): PremiumSetReward | RewardSpec | null => {
+  if (level === PREMIUM_LEVEL) return { set: "grand" };
+  if (level === 1) return { set: "starter" };
+  const cosmetic = profile.premiumCosmeticLevels.find((entry) => entry.level === level);
   if (cosmetic) return { cosmeticId: cosmetic.cosmeticId };
-  if (PREMIUM_MONEY_LEVELS[level]) return { mooseBucks: PREMIUM_MONEY_LEVELS[level] };
+  if (profile.premiumMoneyLevels[level]) return { mooseBucks: profile.premiumMoneyLevels[level] };
   return null;
 };
 
 /** Ladder: cosmetic milestones and buck checkpoints; levels without either are blank tiers. */
-export function passRewardForLevel(level: number): TrackReward {
-  return { level, free: freeRewardForLevel(level), premium: premiumRewardForLevel(level) };
+export function passRewardForLevel(profile: PassProfile, level: number): TrackReward {
+  return { level, free: freeRewardForLevel(profile, level), premium: premiumRewardForLevel(profile, level) };
 }
 
 /* ---------- Store (mirrors lib/cosmetics.ts file persistence) ---------- */
@@ -126,11 +116,19 @@ export type BattlePassState = {
   premiumUnlockedAt: number | null;
 };
 
+/** Per-player store: one pass state per pass id, plus the pass their earned XP routes to. */
+export type PlayerPassState = {
+  passes: Partial<Record<PassId, BattlePassState>>;
+  activePass: PassId;
+};
+
+const DEFAULT_ACTIVE_PASS: PassId = "car-match-pass";
+
 export type SetItemView = { cosmeticId: string; name: string; icon: string; slot: CosmeticSlot; passExclusive: true };
 export type RewardView =
   | { kind: "moose-bucks"; amount: number }
   | { kind: "cosmetic"; cosmeticId: string; name: string; icon: string; slot: CosmeticSlot; passExclusive: boolean }
-  | { kind: "premium-set"; setId: PassSetId; label: string; blurb: string; items: SetItemView[] };
+  | { kind: "premium-set"; setLabel: string; blurb: string; items: SetItemView[]; setLevel: number };
 
 export type PassLevelView = {
   level: number;
@@ -142,6 +140,8 @@ export type PassLevelView = {
 };
 
 export type BattlePassView = {
+  passId: PassId;
+  passName: string;
   username: string;
   xp: number;
   level: number;
@@ -153,56 +153,111 @@ export type BattlePassView = {
   claimedFree: number[];
   claimedPremium: number[];
   tracks: PassLevelView[];
+  /** Every pass this player may switch between (id, label, tiny progress summary). */
+  availablePasses: { passId: PassId; passName: string; icon: string; active: boolean; level: number; xp: number }[];
 };
 
-const battlePasses = new Map<string, BattlePassState>();
+const players = new Map<string, PlayerPassState>();
 const battlePassFile = process.env.BATTLEPASS_FILE ?? join(process.cwd(), ".data/battlepass.json");
-let battlePassLoaded = false;
+let storeLoaded = false;
 
-function loadBattlePasses() {
-  if (battlePassLoaded) return;
-  battlePassLoaded = true;
+function loadPlayers() {
+  if (storeLoaded) return;
+  storeLoaded = true;
   if (!existsSync(/* turbopackIgnore: true */ battlePassFile)) return;
   try {
-    const saved = JSON.parse(readFileSync(/* turbopackIgnore: true */ battlePassFile, "utf8")) as Record<string, BattlePassState>;
-    Object.entries(saved).forEach(([username, state]) => {
-      battlePasses.set(username, {
-        xp: Math.max(0, Math.round(state.xp ?? 0)),
-        claimedFree: Array.isArray(state.claimedFree) ? state.claimedFree.filter(Number.isInteger) : [],
-        claimedPremium: Array.isArray(state.claimedPremium) ? state.claimedPremium.filter(Number.isInteger) : [],
-        premiumUnlockedAt: typeof state.premiumUnlockedAt === "number" ? state.premiumUnlockedAt : null,
-      });
+    const saved = JSON.parse(readFileSync(/* turbopackIgnore: true */ battlePassFile, "utf8")) as Record<string, unknown>;
+    Object.entries(saved).forEach(([username, value]) => {
+      players.set(username, normalizePlayerState(username, value));
     });
   } catch {
     /* ignore corrupt runtime state */
   }
 }
 
-function saveBattlePasses() {
-  mkdirSync(dirname(battlePassFile), { recursive: true });
-  writeFileSync(battlePassFile, JSON.stringify(Object.fromEntries(battlePasses)), "utf8");
+/** Accepts the fresh multi-pass shape and migrates the legacy flat shape (one implicit pass). */
+function normalizePlayerState(username: string, value: unknown): PlayerPassState {
+  if (value && typeof value === "object" && "passes" in value) {
+    const raw = value as { passes: Record<string, BattlePassState | undefined>; activePass?: string };
+    const passes: Partial<Record<PassId, BattlePassState>> = {};
+    Object.entries(raw.passes ?? {}).forEach(([passId, state]) => {
+      if (!PASS_PROFILES.some((profile) => profile.id === passId) || !state) return;
+      passes[passId as PassId] = normalizePassState(state);
+    });
+    const activePass = PASS_PROFILES.some((profile) => profile.id === raw.activePass)
+      ? (raw.activePass as PassId)
+      : firstAvailablePass(passes);
+    return { passes, activePass };
+  }
+  // Legacy: the pre-multi-pass store stored one pass's fields at the player level (that ladder
+  // is the classic Alces Pass). Migrate to the nested shape, keeping every XP point and claim.
+  const legacy = normalizePassState(value as BattlePassState);
+  const passes: Partial<Record<PassId, BattlePassState>> =
+    legacy.xp > 0 || legacy.claimedFree.length > 0 || legacy.claimedPremium.length > 0 || legacy.premiumUnlockedAt !== null
+      ? { "alces-pass": legacy }
+      : {};
+  return { passes, activePass: passes["alces-pass"] ? "alces-pass" : DEFAULT_ACTIVE_PASS };
 }
 
-function getBattlePassState(username: string): BattlePassState {
-  loadBattlePasses();
-  const state = battlePasses.get(username);
+function normalizePassState(state: Partial<BattlePassState> | undefined): BattlePassState {
+  return {
+    xp: Math.max(0, Math.round(state?.xp ?? 0)),
+    claimedFree: Array.isArray(state?.claimedFree) ? state!.claimedFree.filter(Number.isInteger) : [],
+    claimedPremium: Array.isArray(state?.claimedPremium) ? state!.claimedPremium.filter(Number.isInteger) : [],
+    premiumUnlockedAt: typeof state?.premiumUnlockedAt === "number" ? state.premiumUnlockedAt : null,
+  };
+}
+
+/** The first pass with any progress, falling back to the default active pass. */
+function firstAvailablePass(passes: Partial<Record<PassId, BattlePassState>>): PassId {
+  const withProgress = PASS_PROFILES.map((profile) => profile.id).find((passId) => passes[passId]);
+  return withProgress ?? DEFAULT_ACTIVE_PASS;
+}
+
+function savePlayers() {
+  mkdirSync(dirname(battlePassFile), { recursive: true });
+  writeFileSync(battlePassFile, JSON.stringify(Object.fromEntries(players)), "utf8");
+}
+
+function getPlayerState(username: string): PlayerPassState {
+  loadPlayers();
+  const state = players.get(username);
   if (state) return state;
+  const fresh: PlayerPassState = { passes: {}, activePass: DEFAULT_ACTIVE_PASS };
+  players.set(username, fresh);
+  return fresh;
+}
+
+/** The player's state for one pass, created (empty) on first touch. */
+function getPassState(player: PlayerPassState, passId: PassId): BattlePassState {
+  const existing = player.passes[passId];
+  if (existing) return existing;
   const fresh: BattlePassState = { xp: 0, claimedFree: [], claimedPremium: [], premiumUnlockedAt: null };
-  battlePasses.set(username, fresh);
+  player.passes[passId] = fresh;
   return fresh;
 }
 
 /** Test-only: clears the in-memory pass store between test cases. */
 export function resetBattlePassForTests() {
-  battlePasses.clear();
-  battlePassLoaded = false;
+  players.clear();
+  storeLoaded = false;
+  resetInventoriesForTests();
 }
 
 /** Test-only: flags a pass as premium-purchased without going through the banking service. */
-export function unlockPremiumForTests(username: string) {
-  const state = getBattlePassState(username);
+export function unlockPremiumForTests(username: string, passId: PassId = "alces-pass") {
+  const player = getPlayerState(username);
+  const state = getPassState(player, passId);
   if (state.premiumUnlockedAt === null) state.premiumUnlockedAt = Date.now();
-  saveBattlePasses();
+  savePlayers();
+}
+
+/** Test-only: routes a player's active pass without a store round-trip. */
+export function setActivePassForTests(username: string, passId: string) {
+  passProfile(passId); // refuses unknown ids
+  const player = getPlayerState(username);
+  player.activePass = passId as PassId;
+  savePlayers();
 }
 
 /* ---------- XP ---------- */
@@ -211,31 +266,41 @@ export function unlockPremiumForTests(username: string) {
 const MAX_XP_PER_SETTLEMENT = 2_000;
 
 /**
- * Awards XP for a settled game bet. Called from the banking transfer route after the banking
- * service settles; every full moose buck staked earns XP_PER_BUCK XP.
+ * Awards XP for a settled game bet into the player's ACTIVE pass. Called from the banking
+ * transfer route after the banking service settles; every full moose buck staked earns XP_PER_BUCK.
  */
 export function awardBattlePassXp(username: string, amount: number) {
   const xp = Math.floor(Math.max(0, amount) * XP_PER_BUCK);
   if (xp <= 0 || !username) return;
-  loadBattlePasses();
-  const state = getBattlePassState(username);
+  loadPlayers();
+  const player = getPlayerState(username);
+  const state = getPassState(player, player.activePass);
   state.xp = Math.min(MAX_XP, state.xp + Math.min(xp, MAX_XP_PER_SETTLEMENT));
-  battlePasses.set(username, state);
-  saveBattlePasses();
+  savePlayers();
 }
 
 /* ---------- Reward resolution ---------- */
 
-function resolveReward(spec: RewardSpec | PremiumSetReward | null): RewardView | null {
+const setRewardsOf = (profile: PassProfile, handle: LevelSetHandle): SetItemView[] => {
+  const rewards = handle === "starter" ? profile.starterSet : profile.grandSet;
+  return rewards.itemIds.flatMap((id): SetItemView[] => {
+    const item = findCosmetic(id);
+    return item ? [{ cosmeticId: id, name: item.name, icon: item.icon, slot: slotForKind[item.kind], passExclusive: true }] : [];
+  });
+};
+
+/** Resolves a ladder spec or set handle exactly against the pass it came from. */
+function resolveReward(profile: PassProfile, spec: RewardSpec | PremiumSetReward | null): RewardView | null {
   if (!spec) return null;
   if ("set" in spec) {
-    const set = PREMIUM_SETS[spec.set];
-    if (!set) return null;
-    const items = SET_ITEMS[spec.set].flatMap((id): SetItemView[] => {
-      const item = findCosmetic(id);
-      return item ? [{ cosmeticId: id, name: item.name, icon: item.icon, slot: slotForKind[item.kind], passExclusive: true }] : [];
-    });
-    return { kind: "premium-set", setId: spec.set, label: set.label, blurb: set.blurb, items };
+    const rewards = spec.set === "starter" ? profile.starterSet : profile.grandSet;
+    return {
+      kind: "premium-set",
+      setLabel: rewards.setLabel,
+      blurb: rewards.blurb,
+      items: setRewardsOf(profile, spec.set),
+      setLevel: spec.set === "starter" ? 1 : PREMIUM_LEVEL,
+    };
   }
   if (spec.cosmeticId) {
     const item = findCosmetic(spec.cosmeticId);
@@ -247,26 +312,43 @@ function resolveReward(spec: RewardSpec | PremiumSetReward | null): RewardView |
 }
 
 /**
- * Full pass view for a player: ladder progress plus every level's free and premium rewards with
- * claim state. Levels run 1..BATTLEPASS_LEVELS.
+ * Full view of one pass for a player: ladder progress plus every level's free and premium
+ * rewards with claim state. Levels run 1..BATTLEPASS_LEVELS. Unknown ids fall back to the
+ * player's active pass so a bad query can never 500 — it just shows the default ladder.
  */
-export function viewBattlePass(username: string): BattlePassView {
-  const state = getBattlePassState(username);
+export function viewBattlePass(username: string, passId?: string): BattlePassView {
+  loadPlayers();
+  const player = getPlayerState(username);
+  const profile = readProfile(player, passId);
+  const state = getPassState(player, profile.id);
   const level = levelForXp(state.xp);
   const maxXpIntoLevel = level >= BATTLEPASS_LEVELS ? XpPerLevel(level) : LEVEL_THRESHOLDS[level] - LEVEL_THRESHOLDS[level - 1];
   const tracks: PassLevelView[] = [];
   for (let lvl = 1; lvl <= BATTLEPASS_LEVELS; lvl += 1) {
-    const reward = passRewardForLevel(lvl);
+    const reward = passRewardForLevel(profile, lvl);
     tracks.push({
       level: lvl,
       reached: lvl <= level,
-      free: resolveReward(reward.free),
-      premium: resolveReward(reward.premium),
+      free: resolveReward(profile, reward.free),
+      premium: resolveReward(profile, reward.premium),
       freeClaimed: state.claimedFree.includes(lvl),
       premiumClaimed: state.claimedPremium.includes(lvl),
     });
   }
+  const availablePasses = PASS_PROFILES.map((entry) => {
+    const passState = getPassState(player, entry.id);
+    return {
+      passId: entry.id,
+      passName: entry.name,
+      icon: entry.icon,
+      active: entry.id === player.activePass,
+      level: levelForXp(passState.xp),
+      xp: passState.xp,
+    };
+  });
   return {
+    passId: profile.id,
+    passName: profile.name,
     username,
     xp: state.xp,
     level,
@@ -274,30 +356,51 @@ export function viewBattlePass(username: string): BattlePassView {
     xpIntoLevel: state.xp - LEVEL_THRESHOLDS[level - 1],
     xpForNextLevel: maxXpIntoLevel,
     premiumUnlocked: state.premiumUnlockedAt !== null,
-    premiumPrice: PREMIUM_PRICE,
+    premiumPrice: profile.premiumPrice,
     claimedFree: state.claimedFree,
     claimedPremium: state.claimedPremium,
     tracks,
+    availablePasses,
   };
 }
 
-/* ---------- Claims and premium unlock ---------- */
+/** Every pass the player may route XP to, in registry order. */
+export function listPasses(): { passId: PassId; passName: string; icon: string }[] {
+  return PASS_PROFILES.map((profile) => ({ passId: profile.id, passName: profile.name, icon: profile.icon }));
+}
 
 /**
- * Marks a level/track claimed and grants the reward. Cosmetic rewards are granted permanently
- * into the inventory via grantCosmetic (no banking debit — the pass already collected XP).
- * Moose-buck rewards are credited by the API route through the banking service; this returns
- * what the route should pay out. Throws when the claim is not valid.
+ * Resolves the profile for one request: an explicit pass id must exist (unknown ids are a
+ * client bug, so they throw), while omitting the id falls back to the player's current
+ * routing so a stale query never breaks the page.
  */
-export function claimBattlePassReward(username: string, level: number, track: "free" | "premium"): RewardView[] {
+const readProfile = (player: PlayerPassState, passId?: string): PassProfile => {
+  if (typeof passId === "string" && passId.length > 0) return passProfile(passId);
+  return passProfile(player.activePass);
+};
+
+/* ---------- Claims and premium unlock ---------- */
+
+const setItemIdsOf = (profile: PassProfile, handle: LevelSetHandle): readonly string[] =>
+  handle === "starter" ? profile.starterSet.itemIds : profile.grandSet.itemIds;
+
+/**
+ * Marks a level/track claimed on one pass and grants the reward. Cosmetic rewards are granted
+ * permanently into the inventory via grantCosmetic (no banking debit — the pass already
+ * collected XP). Moose-buck rewards are credited by the API route through the banking service;
+ * this returns what the route should pay out. Throws when the claim is not valid.
+ */
+export function claimBattlePassReward(username: string, level: number, track: "free" | "premium", passId?: string): RewardView[] {
   if (!Number.isInteger(level) || level < 1 || level > BATTLEPASS_LEVELS) throw new Error("That pass level does not exist.");
-  loadBattlePasses();
-  const state = getBattlePassState(username);
-  const reward = passRewardForLevel(level);
+  loadPlayers();
+  const player = getPlayerState(username);
+  const profile = readProfile(player, passId);
+  const state = getPassState(player, profile.id);
+  const reward = passRewardForLevel(profile, level);
   const spec = track === "free" ? reward.free : reward.premium;
-  if (!spec) throw new Error(`Level ${level} has no ${track}-track reward this season.`);
+  if (!spec) throw new Error(`Level ${level} has no ${track}-track reward on the ${profile.name}.`);
   const reachedLevel = levelForXp(state.xp);
-  if (level > reachedLevel) throw new Error(`You unlock that level at ${LEVEL_THRESHOLDS[level - 1]} season XP.`);
+  if (level > reachedLevel) throw new Error(`You unlock that level at ${LEVEL_THRESHOLDS[level - 1]} ${profile.name} XP.`);
   if (track === "premium") {
     if (state.premiumUnlockedAt === null) throw new Error("Buy the premium pass before claiming its rewards.");
     if (state.claimedPremium.includes(level)) throw new Error("That premium reward is already claimed.");
@@ -306,16 +409,15 @@ export function claimBattlePassReward(username: string, level: number, track: "f
     if (state.claimedFree.includes(level)) throw new Error("That free reward is already claimed.");
     state.claimedFree = [...state.claimedFree, level].sort((a, b) => a - b);
   }
-  const granted = grantReward(username, spec);
-  battlePasses.set(username, state);
-  saveBattlePasses();
+  const granted = grantReward(profile, spec, username);
+  savePlayers();
   if (granted.length === 0) throw new Error("That reward could not be granted — contact the lodge.");
   return granted;
 }
 
 /** Grants cosmetics permanently (pass rewards are never rentals). */
-function grantReward(username: string, spec: RewardSpec | PremiumSetReward | null): RewardView[] {
-  const view = resolveReward(spec);
+function grantReward(profile: PassProfile, spec: RewardSpec | PremiumSetReward, username: string): RewardView[] {
+  const view = resolveReward(profile, spec);
   if (!view) return [];
   const grantItems = (ids: readonly string[]) => {
     for (const id of ids) {
@@ -325,47 +427,63 @@ function grantReward(username: string, spec: RewardSpec | PremiumSetReward | nul
     }
   };
   if (view.kind === "cosmetic") grantItems([view.cosmeticId]);
-  if (view.kind === "premium-set") grantItems(SET_ITEMS[view.setId]);
+  if (view.kind === "premium-set" && "set" in spec) grantItems(setItemIdsOf(profile, spec.set));
   return [view];
+}
+
+/** Routes a player's earned XP to a different pass. Both passes keep their independent progress. */
+export function setActiveBattlePass(username: string, passId: string): BattlePassView {
+  passProfile(passId); // refuses unknown ids
+  loadPlayers();
+  const player = getPlayerState(username);
+  player.activePass = passId as PassId;
+  savePlayers();
+  return viewBattlePass(username, passId);
 }
 
 /**
  * Route fallback: removes a just-made claim when its moose-buck payout could not be credited
  * through the banking service, so the reward stays claimable (no free re-credits, no losses).
  */
-export function revertBattlePassClaim(username: string, level: number, track: "free" | "premium") {
-  loadBattlePasses();
-  const state = battlePasses.get(username);
+export function revertBattlePassClaim(username: string, level: number, track: "free" | "premium", passId?: string) {
+  loadPlayers();
+  const player = players.get(username);
+  if (!player) return;
+  const wanted = passId && PASS_PROFILES.some((profile) => profile.id === passId) ? (passId as PassId) : player.activePass;
+  const state = player.passes[wanted];
   if (!state) return;
   if (track === "premium") state.claimedPremium = state.claimedPremium.filter((entry) => entry !== level);
   else state.claimedFree = state.claimedFree.filter((entry) => entry !== level);
-  battlePasses.set(username, state);
-  saveBattlePasses();
+  savePlayers();
 }
 
 /**
- * Unlocks the premium track for PREMIUM_PRICE moose bucks, debited through the banking service
- * (same shape as the gift shop purchase). The unlock is stored server-side and never re-charged.
+ * Unlocks the premium track of ONE pass for its premium price in moose bucks, debited through
+ * the banking service (same shape as the gift shop purchase). The unlock is stored
+ * server-side and never re-charged; each pass's premium track bills separately.
  */
 export async function buyPremiumBattlePass(
   username: string,
   banking: { username: string; password: string },
+  passId?: string,
 ): Promise<BattlePassView> {
   const bankingApiUrl = process.env.BANKING_API_URL ?? "http://10.151.0.85:3000/api/v1";
   const serviceToken = process.env.BANKING_SERVICE_TOKEN;
   const casinoUsername = process.env.CASINO_USERNAME;
-  if (!serviceToken || !casinoUsername) throw new Error("The Alces Pass is not configured (missing banking service token).");
-  const state = getBattlePassState(username);
+  if (!serviceToken || !casinoUsername) throw new Error("The pass is not configured (missing banking service token).");
+  loadPlayers();
+  const player = getPlayerState(username);
+  const profile = readProfile(player, passId);
+  const state = getPassState(player, profile.id);
   if (state.premiumUnlockedAt !== null) throw new Error("Your premium pass is already unlocked.");
   const debit = await fetch(`${bankingApiUrl}/services/transaction`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: banking.username, password: banking.password, serviceToken, amount: PREMIUM_PRICE, type: "loss" }),
+    body: JSON.stringify({ username: banking.username, password: banking.password, serviceToken, amount: profile.premiumPrice, type: "loss" }),
   });
   if (debit.status === 401) throw new Error("Banking credentials were rejected — connect your banking account again.");
   if (!debit.ok && debit.status !== 204) throw new Error(`The banking service refused the pass purchase (HTTP ${debit.status}).`);
   state.premiumUnlockedAt = Date.now();
-  battlePasses.set(username, state);
-  saveBattlePasses();
-  return viewBattlePass(username);
+  savePlayers();
+  return viewBattlePass(username, profile.id);
 }

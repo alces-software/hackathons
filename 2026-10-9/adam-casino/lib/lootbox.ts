@@ -31,11 +31,19 @@ const PASS_SET_LEVELS: { cosmeticId: string; level: number; premium: boolean }[]
   { cosmeticId: "lord-nelson-table", level: BATTLEPASS_LEVELS, premium: true },
 ];
 /**
- * Season each Alces Pass cosmetic belongs to. Cosmetic ids absent from this map are from the
- * first pass. When a new season ships: tag its reward ids here and bump CURRENT_PASS_SEASON —
- * from that moment the old season's exclusives start dropping from loot boxes.
+ * Season each Alces Pass cosmetic belongs to. Cosmetic ids absent from these maps are from the
+ * first pass. Seasons advance only when a NEW pass ships: a retired pass's items start dropping
+ * from boxes at the moment its season number falls below the current one. The Car Match Pass's
+ * own items stay out of every box while the pass is live (its season is never "ended" while it
+ * is running — and it never expires, so they remain un-lootable for as long as it runs).
  */
-const PASS_SEASON_OVERRIDES: Record<string, number> = {};
+const CAR_MATCH_PASS_ITEM_IDS = [
+  "roadside-spare-badge", "piston-champ-title", "valet-mint-dice", "traffic-light-wheel", "pit-lane-table",
+  "jam-garage-badge", "jam-garage-title", "checkered-flag-badge", "mystery-shuttle-title", "jam-garage-deck",
+  "tail-light-dice", "neon-underglow-wheel", "grand-prix-felt",
+  "grand-prix-badge", "grand-prix-title", "grand-prix-card-skin", "grand-prix-dice", "grand-prix-wheel", "grand-prix-table",
+] as const;
+const PASS_SEASON_OVERRIDES: Record<string, number> = Object.fromEntries(CAR_MATCH_PASS_ITEM_IDS.map((id) => [id, 2]));
 const DEFAULT_PASS_SEASON = 1;
 
 export function passItemSeason(id: string): number {
