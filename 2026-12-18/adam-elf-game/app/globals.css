@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+:root {
+  --color-night: #0b1512;
+  --color-panel: #10241d;
+  --color-panel-raised: #15332a;
+  --color-line: #1f4a3a;
+  --color-snow: #f6f8f3;
+  --color-muted: #9db8ab;
+  --color-holly: #d7263d;
+  --color-holly-deep: #8f1022;
+  --color-beryl: #29b573;
+  --color-gold: #f4c95d;
+  --color-frost: #a8d8ff;
+  --color-danger: #ff6b6b;
+}
+
+body {
+  background: radial-gradient(120% 90% at 50% 0%, #123327 0%, var(--color-night) 55%, #060d0b 100%);
+  color: var(--color-snow);
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+/* snowfall: a few layered drifts, purely decorative */
+.elf-snow::before,
+.elf-snow::after {
+  content: "❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄ ❄";
+  position: fixed;
+  top: -3rem;
+  left: 0;
+  right: 0;
+  color: rgba(240, 250, 255, 0.28);
+  font-size: 1.1rem;
+  line-height: 3rem;
+  letter-spacing: 6rem;
+  animation: snow-drift 26s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.elf-snow::after {
+  color: rgba(240, 250, 255, 0.16);
+  font-size: 1.6rem;
+  letter-spacing: 9rem;
+  animation-duration: 19s;
+  animation-delay: -8s;
+}
+
+@keyframes snow-drift {
+  from {
+    transform: translateY(-4rem);
+  }
+  to {
+    transform: translateY(105vh);
+  }
+}
+
+/* ── card & chrome ────────────────────────────────────────────────────────── */
+.panel {
+  background: linear-gradient(180deg, var(--color-panel-raised) 0%, var(--color-panel) 100%);
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.panel-raised {
+  background: var(--color-panel-raised);
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  padding: 0.15rem 0.7rem;
+  font-size: 0.75rem;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.btn-festive {
+  background: linear-gradient(180deg, var(--color-holly) 0%, var(--color-holly-deep) 100%);
+  color: #fff;
+  border-radius: 0.75rem;
+  border: 1px solid #ff8fa1;
+  box-shadow: 0 6px 18px rgba(215, 38, 61, 0.35);
+}
+.btn-festive:hover {
+  filter: brightness(1.08);
+}
+.btn-festive:disabled {
+  filter: grayscale(0.7) brightness(0.7);
+  box-shadow: none;
+}
+
+.btn-green {
+  background: linear-gradient(180deg, #32c47f 0%, #167a4b 100%);
+  color: #04241a;
+  border-radius: 0.75rem;
+  border: 1px solid #63e6a8;
+  box-shadow: 0 6px 18px rgba(41, 181, 115, 0.3);
+}
+.btn-green:hover {
+  filter: brightness(1.06);
+}
+.btn-green:disabled {
+  filter: grayscale(0.7) brightness(0.7);
+  box-shadow: none;
+}
+
+.ground-card {
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+.ground-card.active {
+  box-shadow: 0 0 0 2px var(--color-gold), 0 10px 24px rgba(244, 201, 93, 0.25);
+  border-color: var(--color-gold);
+}
+
+/* ── the turn timer ───────────────────────────────────────────────────────── */
+.timer-track {
+  height: 0.45rem;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.timer-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--color-beryl), var(--color-gold) 70%, var(--color-holly));
+  transition: width 240ms linear;
+}
+
+/* ── marching elves ───────────────────────────────────────────────────────── */
+.elf-figure {
+  display: inline-block;
+  animation: elf-bob 0.55s ease-in-out infinite alternate;
+}
+@keyframes elf-bob {
+  from {
+    transform: translateY(0) rotate(-2deg);
+  }
+  to {
+    transform: translateY(-5px) rotate(2deg);
+  }
+}
+
+.elf-march-dot {
+  position: absolute;
+  animation: march-away 0.9s ease-in forwards;
+}
+@keyframes march-away {
+  from {
+    transform: translateX(0) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(140px) scale(0.6);
+    opacity: 0.15;
+  }
+}
+
+.tree-haul {
+  display: inline-block;
+  animation: haul-in 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes haul-in {
+  from {
+    transform: translateY(20px) scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* weather card flip */
+.weather-card {
+  animation: weather-flip 0.6s cubic-bezier(0.5, 1.6, 0.4, 1) both;
+}
+@keyframes weather-flip {
+  from {
+    transform: rotateX(-90deg) scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: rotateX(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* mountain whiteout: fog sweeps in, the climbers fade */
+.whiteout-fog {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 60% at 50% 30%, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0));
+  animation: whiteout-sweep 1.6s ease-in-out both;
+  pointer-events: none;
+}
+@keyframes whiteout-sweep {
+  0% {
+    opacity: 0;
+    transform: translateY(30px) scale(0.8);
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-20px) scale(1.2);
+  }
+}
+
+.lost-elf {
+  animation: lost-fade 1.4s ease-in both;
+}
+@keyframes lost-fade {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate(6px, -10px) rotate(10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, -34px) rotate(-20deg);
+    filter: blur(3px);
+  }
+}
+
+/* cash count-up */
+.cash-pulse {
+  animation: cash-pulse 0.5s ease both;
+}
+@keyframes cash-pulse {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.12);
+    color: var(--color-gold);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* big results podium */
+.podium-step {
+  animation: podium-rise 0.6s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+}
+@keyframes podium-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .elf-snow::before,
+  .elf-snow::after,
+  .elf-figure,
+  .elf-march-dot,
+  .tree-haul,
+  .weather-card,
+  .whiteout-fog,
+  .lost-elf,
+  .cash-pulse,
+  .podium-step {
+    animation: none !important;
+  }
+}
