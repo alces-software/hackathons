@@ -21,13 +21,25 @@ function useExternalString(get: () => string) {
   );
 }
 
+const MOUNTED = Symbol.for("elf-mounted");
+
+function useMounted(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => "1",
+    () => ""
+  ) === "1";
+}
+
 export function useBoardTheme(): Theme {
   // Two immutable-per-load reads, no state and no clock read on the server: an explicit
   // ?mode= beats the calendar (Christmas through December 25th, Gilded-Age coal the rest of
   // the year). The calendar lives in a client-only snapshot so prerenders never touch the
   // wall clock, and no mode is remembered across visits — it is a per-link explicit choice.
+  const mounted = useMounted();
   const param = useExternalString(() => new URLSearchParams(window.location.search).get("mode") ?? "");
   const seasonal = useExternalString(() => seasonDefault());
+  if (!mounted) return THEMES.christmas; // the prerender shell; the true world lands after hydration
   return useThemeFromMode(param || seasonal || null, "coal");
 }
 
