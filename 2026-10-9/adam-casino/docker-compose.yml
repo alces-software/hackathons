@@ -19,6 +19,9 @@ services:
       BATTLESHIPS_ROOMS_FILE: /data/battleships-rooms.json
       POKER_ROOMS_FILE: /data/poker-rooms.json
       BLACKJACK_ROOMS_FILE: /data/blackjack-rooms.json
+      CONNECT4_ROOMS_FILE: /data/connect4-rooms.json
+      POOL8_ROOMS_FILE: /data/pool8-rooms.json
+      DAILY_FILE: /data/daily.json
     ports:
       - "3000:3000"
     volumes:
