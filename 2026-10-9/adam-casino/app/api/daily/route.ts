@@ -52,6 +52,15 @@ function parseMove(raw: DailyBody["move"]): DailyMove | { error: string } {
 
 /** Read-only gauntlet status: today's variant, lock state, open attempt view, history. */
 export async function GET(request: Request) {
+  try {
+    return await dailyGet(request);
+  } catch (error) {
+    console.error("[daily] GET failed:", error);
+    return errorResponse("The gauntlet service hit an unexpected error — try again.", 500);
+  }
+}
+
+async function dailyGet(request: Request) {
   const url = new URL(request.url);
   const username = url.searchParams.get("username")?.trim() ?? "";
   const day = currentDayKey();
@@ -83,6 +92,17 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  try {
+    return await dailyPost(request);
+  } catch (error) {
+    // Any unexpected throw (state validation, RNG, disk write) must surface as a clean
+    // JSON 500 — never an empty Next.js error body that the client can't parse.
+    console.error("[daily] POST failed:", error);
+    return errorResponse("The gauntlet service hit an unexpected error — try again.", 500);
+  }
+}
+
+async function dailyPost(request: Request) {
   let body: DailyBody;
   try {
     body = await request.json() as DailyBody;

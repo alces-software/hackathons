@@ -219,20 +219,41 @@ export default function DailyPage() {
     setBusy(true);
     try {
       await bankingStake(stake, "daily");
-      await syncBankingBalance(setBalance);
-      const response = await fetch("/api/daily", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "begin", username, stake }),
-      });
-      const body = await readJson<MoveBody & { error?: string }>(response);
-      if (!response.ok) {
-        setMessage(body.error ?? "The gauntlet could not begin.");
-        return;
+      try {
+        await syncBankingBalance(setBalance);
+        const response = await fetch("/api/daily", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "begin", username, stake }),
+        });
+        const body = await readJson<MoveBody & { error?: string }>(response);
+        if (!response.ok) {
+          setMessage(body.error ?? "The gauntlet could not begin.");
+          // The stake was already held at the bank but the gauntlet never started —
+          // give the money back instead of silently consuming the player's funds.
+          try {
+            await bankingReturn(stake);
+            await syncBankingBalance(setBalance);
+            setMessage((previous) => `${previous} Your ${stake} moose buck stake was refunded.`);
+          } catch {
+            setMessage((previous) => `${previous} Refund failed — record the ${stake} moose buck stake manually.`);
+          }
+          return;
+        }
+        setView(body.view);
+        setActiveStake(stake);
+        setMessage("Gauntlet dealt — one shot, no cash-out.");
+      } catch (error) {
+        // Same refund rule for thrown failures (network, unreadable body, 500s).
+        const reason = error instanceof Error ? error.message : "The gauntlet could not begin.";
+        try {
+          await bankingReturn(stake);
+          await syncBankingBalance(setBalance);
+          setMessage(`${reason} Your ${stake} moose buck stake was refunded.`);
+        } catch {
+          setMessage(`${reason} Refund failed — record the ${stake} moose buck stake manually.`);
+        }
       }
-      setView(body.view);
-      setActiveStake(stake);
-      setMessage("Gauntlet dealt — one shot, no cash-out.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The gauntlet could not begin.");
     } finally {
