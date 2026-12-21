@@ -31,6 +31,7 @@ type MoveBody = {
   done: boolean;
   win: boolean;
   payout: number;
+  detail?: string;
   error?: string;
 };
 
@@ -228,7 +229,8 @@ export default function DailyPage() {
         });
         const body = await readJson<MoveBody & { error?: string }>(response);
         if (!response.ok) {
-          setMessage(body.error ?? "The gauntlet could not begin.");
+          const reason = `${body.error ?? "The gauntlet could not begin."}${body.detail ? ` (${body.detail})` : ""}`;
+          setMessage(reason);
           // The stake was already held at the bank but the gauntlet never started —
           // give the money back instead of silently consuming the player's funds.
           try {
@@ -272,7 +274,7 @@ export default function DailyPage() {
         body: JSON.stringify({ action: "move", username, move }),
       });
       const body = await readJson<MoveBody>(response);
-      if (!response.ok) { setMessage(body.error ?? "That move was refused."); return; }
+      if (!response.ok) { setMessage(`${body.error ?? "That move was refused."}${body.detail ? ` (${body.detail})` : ""}`); return; }
       setView(body.view);
       if (body.done) await settle(activeStake, body.win, body.payout);
     } catch (error) {

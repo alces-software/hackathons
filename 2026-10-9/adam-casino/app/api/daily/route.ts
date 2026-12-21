@@ -56,7 +56,13 @@ export async function GET(request: Request) {
     return await dailyGet(request);
   } catch (error) {
     console.error("[daily] GET failed:", error);
-    return errorResponse("The gauntlet service hit an unexpected error — try again.", 500);
+    return NextResponse.json(
+      {
+        error: "The gauntlet service hit an unexpected error — try again.",
+        detail: error instanceof Error ? error.message : undefined,
+      },
+      { status: 500 },
+    );
   }
 }
 
@@ -96,9 +102,16 @@ export async function POST(request: Request) {
     return await dailyPost(request);
   } catch (error) {
     // Any unexpected throw (state validation, RNG, disk write) must surface as a clean
-    // JSON 500 — never an empty Next.js error body that the client can't parse.
+    // JSON 500 — never an empty Next.js error body that the client can't parse. The
+    // detail rides along (sans stack) so a player-reported message pins the culprit.
     console.error("[daily] POST failed:", error);
-    return errorResponse("The gauntlet service hit an unexpected error — try again.", 500);
+    return NextResponse.json(
+      {
+        error: "The gauntlet service hit an unexpected error — try again.",
+        detail: error instanceof Error ? error.message : undefined,
+      },
+      { status: 500 },
+    );
   }
 }
 
