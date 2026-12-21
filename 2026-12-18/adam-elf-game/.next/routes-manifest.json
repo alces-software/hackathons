@@ -1,0 +1,171 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [
+    {
+      "page": "/host/[code]",
+      "regex": "^/host/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPcode": "nxtPcode"
+      },
+      "namedRegex": "^/host/(?<nxtPcode>[^/]+?)(?:/)?$",
+      "prefetchSegmentDataRoutes": [
+        {
+          "destination": "/host/[code].segments/host/$d$code$segment",
+          "source": "^/host/(?<nxtPcode>[^/]+?)\\.segments/host/\\$d\\$code(?<segment>/__PAGE__\\.segment\\.rsc|\\.segment\\.rsc)(?:/)?$",
+          "routeKeys": {
+            "nxtPcode": "nxtPcode"
+          }
+        }
+      ]
+    },
+    {
+      "page": "/player/[code]",
+      "regex": "^/player/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPcode": "nxtPcode"
+      },
+      "namedRegex": "^/player/(?<nxtPcode>[^/]+?)(?:/)?$",
+      "prefetchSegmentDataRoutes": [
+        {
+          "destination": "/player/[code].segments/player/$d$code$segment",
+          "source": "^/player/(?<nxtPcode>[^/]+?)\\.segments/player/\\$d\\$code(?<segment>/__PAGE__\\.segment\\.rsc|\\.segment\\.rsc)(?:/)?$",
+          "routeKeys": {
+            "nxtPcode": "nxtPcode"
+          }
+        }
+      ]
+    },
+    {
+      "page": "/player/[code]/[playerId]",
+      "regex": "^/player/([^/]+?)/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPcode": "nxtPcode",
+        "nxtPplayerId": "nxtPplayerId"
+      },
+      "namedRegex": "^/player/(?<nxtPcode>[^/]+?)/(?<nxtPplayerId>[^/]+?)(?:/)?$",
+      "prefetchSegmentDataRoutes": [
+        {
+          "destination": "/player/[code]/[playerId].segments/player/$d$code/$d$playerId$segment",
+          "source": "^/player/(?<nxtPcode>[^/]+?)/(?<nxtPplayerId>[^/]+?)\\.segments/player/\\$d\\$code/\\$d\\$playerId(?<segment>/__PAGE__\\.segment\\.rsc|\\.segment\\.rsc)(?:/)?$",
+          "routeKeys": {
+            "nxtPcode": "nxtPcode",
+            "nxtPplayerId": "nxtPplayerId"
+          }
+        }
+      ]
+    },
+    {
+      "page": "/spectator/[code]",
+      "regex": "^/spectator/([^/]+?)(?:/)?$",
+      "routeKeys": {
+        "nxtPcode": "nxtPcode"
+      },
+      "namedRegex": "^/spectator/(?<nxtPcode>[^/]+?)(?:/)?$",
+      "prefetchSegmentDataRoutes": [
+        {
+          "destination": "/spectator/[code].segments/spectator/$d$code$segment",
+          "source": "^/spectator/(?<nxtPcode>[^/]+?)\\.segments/spectator/\\$d\\$code(?<segment>/__PAGE__\\.segment\\.rsc|\\.segment\\.rsc)(?:/)?$",
+          "routeKeys": {
+            "nxtPcode": "nxtPcode"
+          }
+        }
+      ]
+    }
+  ],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/api/elf/room",
+      "regex": "^/api/elf/room(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/elf/room(?:/)?$"
+    },
+    {
+      "page": "/host",
+      "regex": "^/host(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/host(?:/)?$"
+    },
+    {
+      "page": "/icon.svg",
+      "regex": "^/icon\\.svg(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/icon\\.svg(?:/)?$"
+    },
+    {
+      "page": "/player",
+      "regex": "^/player(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/player(?:/)?$"
+    },
+    {
+      "page": "/spectator",
+      "regex": "^/spectator(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/spectator(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": true,
+    "dynamicRSCPrerender": true
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  },
+  "ppr": {
+    "chain": {
+      "headers": {
+        "next-resume": "1"
+      }
+    }
+  }
+}

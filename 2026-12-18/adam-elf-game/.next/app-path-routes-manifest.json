@@ -1,0 +1,14 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/api/elf/room/route": "/api/elf/room",
+  "/host/[code]/page": "/host/[code]",
+  "/host/page": "/host",
+  "/icon.svg/route": "/icon.svg",
+  "/page": "/",
+  "/player/[code]/[playerId]/page": "/player/[code]/[playerId]",
+  "/player/[code]/page": "/player/[code]",
+  "/player/page": "/player",
+  "/spectator/[code]/page": "/spectator/[code]",
+  "/spectator/page": "/spectator"
+}
