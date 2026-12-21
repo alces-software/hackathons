@@ -21,6 +21,16 @@ type Entry = {
 const entries: Entry[] = [
   {
     date: "2026-12-21",
+    tag: "New game",
+    title: "The Daily Gauntlet — one brutal shot a day",
+    items: [
+      "Every UTC day deals one brutally hard variant — Minefield Black (minesweeper), Twenty-One Noir (blackjack three-card 21), the Single Zero Gauntlet (five-win roulette chain) or Lodge Recall (memory inside 26 moves).",
+      "One attempt per player per day, win or lose — the attempt burns, the deterministic deal is yours alone, and an unfinished run picks up where it left off.",
+      "Stake 1–50 moose bucks up front; payouts reward the brutality: 43× for 24 gems, 10× for exactly 21, 32× for a five-spin chain, 13× for a perfect recall.",
+    ],
+  },
+  {
+    date: "2026-12-21",
     tag: "Rebalance",
     title: "Zip tightens up, and the site gets a changelog",
     items: [
