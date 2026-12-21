@@ -22,6 +22,7 @@ services:
       CONNECT4_ROOMS_FILE: /data/connect4-rooms.json
       POOL8_ROOMS_FILE: /data/pool8-rooms.json
       DAILY_FILE: /data/daily.json
+      ESTATES_FILE: /data/estates.json
     ports:
       - "3000:3000"
     volumes:

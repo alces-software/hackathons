@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type BankingCredentials = { username: string; password: string };
-export type CasinoGame = "roulette" | "crash" | "minesweeper" | "plinko" | "uno" | "blackjack" | "slots" | "coinpusher" | "craps" | "battleships" | "whackamole" | "basketball" | "connect4" | "poker" | "pool8" | "codebreaker" | "pachinko" | "scratchcards" | "scam" | "carmatch" | "zip" | "daily";
+export type CasinoGame = "roulette" | "crash" | "minesweeper" | "plinko" | "uno" | "blackjack" | "slots" | "coinpusher" | "craps" | "battleships" | "whackamole" | "basketball" | "connect4" | "poker" | "pool8" | "codebreaker" | "pachinko" | "scratchcards" | "scam" | "carmatch" | "zip" | "daily" | "estates";
 const credentialsKey = "alces-banking-credentials";
 
 // Components react to credential changes (sign in / disconnect) through

@@ -33,5 +33,6 @@ ENV BATTLEPASS_FILE=/data/battlepass.json
 ENV CONNECT4_ROOMS_FILE=/data/connect4-rooms.json
 ENV POOL8_ROOMS_FILE=/data/pool8-rooms.json
 ENV DAILY_FILE=/data/daily.json
+ENV ESTATES_FILE=/data/estates.json
 EXPOSE 3000
 CMD ["node", "server.js"]

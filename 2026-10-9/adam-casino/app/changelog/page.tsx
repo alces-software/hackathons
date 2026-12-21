@@ -22,6 +22,17 @@ const entries: Entry[] = [
   {
     date: "2026-12-21",
     tag: "New game",
+    title: "Lodge Estates — six deeds, one lake, no rent",
+    items: [
+      "Buy one of six limited properties from the lodge (Cabin 12 through the Grand Alces Hotel, 150–2,500 moose bucks), list it at your own price, or trade it to other players.",
+      "The house guarantees a 75% buy-back on every deed, forever — the most money any deed can ever drain from circulation is a quarter of its sticker price, so the market can't kill the economy.",
+      "Player-to-player trades are zero-sum: the seller keeps 95% of the asking price, the house takes a 5% commission, and no deed earns rent — nothing to farm, only status and leverage.",
+      "House-owed credits (from sales, buy-backs and refunds) sit on a claim ledger you collect yourself with one click — no deed or payout can ever be lost to the bank's rules.",
+    ],
+  },
+  {
+    date: "2026-12-21",
+    tag: "New game",
     title: "The Daily Gauntlet — one brutal shot a day",
     items: [
       "Every UTC day deals one brutally hard variant — Minefield Black (minesweeper), Twenty-One Noir (blackjack three-card 21), the Single Zero Gauntlet (five-win roulette chain) or Lodge Recall (memory inside 26 moves).",

@@ -2,8 +2,22 @@ import Link from "next/link";
 import AccountStatus from "./components/AccountStatus";
 
 const games = [
-  { name: "Daily Gauntlet", description: "One brutally hard variant a day, one shot a day, win or lose — clear it and the house pays big.", icon: "🔥", accent: "from-fuchsia-300 to-purple-600", href: "/daily" },
-  { name: "Blackjack", description: "Beat the dealer and get as close to 21 as you can — solo, or as a whole table playing the host.", icon: "21", accent: "from-sky-300 to-blue-600", href: "/blackjack" },
+  {
+  name: "Lodge Estates",
+  description: "Buy, trade and flip deeds around the lake — six limited properties with a guaranteed house buy-back.",
+  icon: "🏠",
+  accent: "from-emerald-300 to-teal-600",
+  href: "/estates",
+},
+{
+  name: "Daily Gauntlet",
+  description: "One brutally hard variant a day, one shot a day, win or lose — clear it and the house pays big.",
+  icon: "🔥",
+  accent: "from-fuchsia-300 to-purple-600",
+  href: "/daily",
+},
+{
+  name: "Blackjack", description: "Beat the dealer and get as close to 21 as you can — solo, or as a whole table playing the host.", icon: "21", accent: "from-sky-300 to-blue-600", href: "/blackjack" },
   { name: "Roulette", description: "Place your bets, spin the wheel, and trust your luck.", icon: "0", accent: "from-blue-300 to-indigo-600", href: "/roulette" },
   { name: "UNO", description: "Match colors, stack cards, and be first to shout UNO.", icon: "UNO", accent: "from-indigo-300 to-violet-600", href: "/uno" },
   { name: "Minesweeper", description: "Reveal safe tiles, avoid the mines, and clear the board.", icon: "💣", accent: "from-emerald-300 to-teal-600", href: "/minesweeper" },
