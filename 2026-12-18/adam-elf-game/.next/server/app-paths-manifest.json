@@ -1,0 +1,14 @@
+{
+  "/_global-error/page": "app/_global-error/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/api/elf/room/route": "app/api/elf/room/route.js",
+  "/host/[code]/page": "app/host/[code]/page.js",
+  "/host/page": "app/host/page.js",
+  "/icon.svg/route": "app/icon.svg/route.js",
+  "/page": "app/page.js",
+  "/player/[code]/[playerId]/page": "app/player/[code]/[playerId]/page.js",
+  "/player/[code]/page": "app/player/[code]/page.js",
+  "/player/page": "app/player/page.js",
+  "/spectator/[code]/page": "app/spectator/[code]/page.js",
+  "/spectator/page": "app/spectator/page.js"
+}

@@ -1,0 +1,12 @@
+{"timestamp":"00:00:01.138","source":"Server","level":"LOG","message":"- Cache Components enabled"}
+{"timestamp":"00:00:01.139","source":"Server","level":"LOG","message":"- Partial Prefetching enabled"}
+{"timestamp":"00:00:01.139","source":"Server","level":"LOG","message":""}
+{"timestamp":"00:00:04.806","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:00:32.076","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}
+{"timestamp":"00:01:10.972","source":"Server","level":"LOG","message":"[elf-wire] +4ms POST create room=- (parsed)"}
+{"timestamp":"00:01:11.220","source":"Server","level":"LOG","message":"[elf-wire] -252ms RESP create"}
+{"timestamp":"00:02:13.959","source":"Server","level":"LOG","message":"[elf-wire] +1ms POST join room=731KGI (parsed)"}
+{"timestamp":"00:02:14.046","source":"Server","level":"LOG","message":"[elf-wire] -89ms RESP join"}
+{"timestamp":"00:03:05.150","source":"Server","level":"LOG","message":"○ Compiling /player/[code]/[playerId] ..."}
+{"timestamp":"00:05:40.626","source":"Server","level":"LOG","message":"✓ Compiled in 22ms"}
+{"timestamp":"03:22:48.859","source":"Browser","level":"INFO","message":"Download the React DevTools for a better development experience: https://react.dev/link/react-devtools"}

@@ -1,0 +1,6 @@
+{
+  "/api/elf/room/route": "app/api/elf/room/route.js",
+  "/host/[code]/page": "app/host/[code]/page.js",
+  "/page": "app/page.js",
+  "/player/[code]/[playerId]/page": "app/player/[code]/[playerId]/page.js"
+}
