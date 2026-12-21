@@ -34,6 +34,20 @@ type MoveBody = {
   error?: string;
 };
 
+// Safari reports malformed response bodies as cryptic DOM errors ("The string did not
+// match the expected pattern"). Reading the body as text first turns every such case
+// into one plain-English line instead.
+async function readJson<T>(response: Response): Promise<T> {
+  const text = await response.text().catch(() => "");
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(response.ok
+      ? "The gauntlet service sent an unreadable response — try again."
+      : `The gauntlet request failed (${response.status}) — try again.`);
+  }
+}
+
 function StatusChip({ outcome }: { outcome: string }) {
   const won = outcome === "won";
   return (
@@ -151,7 +165,7 @@ export default function DailyPage() {
   const refreshStatus = useCallback(async (username: string) => {
     try {
       const response = await fetch(`/api/daily?username=${encodeURIComponent(username)}`, { cache: "no-store" });
-      const body = await response.json() as StatusBody;
+      const body = await readJson<StatusBody>(response);
       if (!response.ok) { setLoadError(body.error ?? "The gauntlet status could not be loaded."); return; }
       setLoadError("");
       setStatus(body);
@@ -211,7 +225,7 @@ export default function DailyPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "begin", username, stake }),
       });
-      const body = await response.json() as MoveBody & { error?: string };
+      const body = await readJson<MoveBody & { error?: string }>(response);
       if (!response.ok) {
         setMessage(body.error ?? "The gauntlet could not begin.");
         return;
@@ -236,7 +250,7 @@ export default function DailyPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "move", username, move }),
       });
-      const body = await response.json() as MoveBody;
+      const body = await readJson<MoveBody>(response);
       if (!response.ok) { setMessage(body.error ?? "That move was refused."); return; }
       setView(body.view);
       if (body.done) await settle(activeStake, body.win, body.payout);

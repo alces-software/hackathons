@@ -99,8 +99,19 @@ export async function syncBankingBalance(setBalance: (balance: number) => void) 
 
 export async function fetchBankingBalance(username: string) {
   const response = await fetch(`/api/banking/balance?username=${encodeURIComponent(username)}`, { cache: "no-store" });
-  const body = await response.json() as { balance?: string | number; error?: string };
-  if (!response.ok || body.balance === undefined) throw new Error(body.error || "Could not load banking balance.");
+  // Read as text first: a malformed body (dev-server hiccup, proxy HTML, empty answer)
+  // must never leak Safari's unreadable parse error to the player.
+  const text = await response.text().catch(() => "");
+  let body: { balance?: string | number; error?: string };
+  try {
+    body = JSON.parse(text) as { balance?: string | number; error?: string };
+  } catch {
+    throw new Error("The banking service sent an unreadable balance response — try again.");
+  }
+  if (!response.ok || body.balance === undefined) {
+    const detail = body.error && body.error.length <= 200 ? body.error : undefined;
+    throw new Error(detail || "Could not load the banking balance — try again.");
+  }
   return Number(body.balance);
 }
 
