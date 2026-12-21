@@ -7,6 +7,7 @@ import {
   bankingPayout,
   bankingReturn,
   bankingStake,
+  getStoredBankingCredentials,
   syncBankingBalance,
   useBankingBalance,
 } from "@/lib/banking";
@@ -163,7 +164,7 @@ export default function DailyPage() {
   }, []);
 
   useEffect(() => {
-    const username = window.sessionStorage.getItem("alces-banking-username") ?? "";
+    const username = getStoredBankingCredentials()?.username ?? "";
     void refreshStatus(username);
   }, [refreshStatus]);
 
@@ -189,9 +190,16 @@ export default function DailyPage() {
 
   async function begin() {
     if (busy) return;
-    const username = window.sessionStorage.getItem("alces-banking-username") ?? "";
-    if (!username || stake < (status?.stakeMin ?? 1) || stake > (status?.stakeMax ?? 50) || stake > balance) {
-      setMessage(`Stake a whole amount from ${status?.stakeMin ?? 1} to ${status?.stakeMax ?? 50} within your balance.`);
+    const username = getStoredBankingCredentials()?.username ?? "";
+    if (!username) { setMessage("Connect a banking account before taking the gauntlet."); return; }
+    const stakeMin = status?.stakeMin ?? 1;
+    const stakeMax = status?.stakeMax ?? 50;
+    if (stake < stakeMin || stake > stakeMax) {
+      setMessage(`Stake a whole amount from ${stakeMin} to ${stakeMax} moose bucks.`);
+      return;
+    }
+    if (stake > balance) {
+      setMessage(`Your balance of ${balance.toFixed(2)} moose bucks can't cover a ${stake} stake.`);
       return;
     }
     setBusy(true);
@@ -220,7 +228,7 @@ export default function DailyPage() {
 
   async function move(move: Record<string, unknown>) {
     if (busy || !view || settled) return;
-    const username = window.sessionStorage.getItem("alces-banking-username") ?? "";
+    const username = getStoredBankingCredentials()?.username ?? "";
     setBusy(true);
     try {
       const response = await fetch("/api/daily", {
