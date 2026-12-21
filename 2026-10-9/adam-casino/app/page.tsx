@@ -18,6 +18,7 @@ const games = [  { name: "Blackjack", description: "Beat the dealer and get as c
   { name: "Moose Pachinko", description: "Buy a volley of 10-cent steel balls, fire them through the pin lattice, and let the antlers pay.", icon: "🌰", accent: "from-yellow-300 to-amber-600", href: "/pachinko" },
   { name: "Lodge Lottery", description: "Fruit-machine scratch cards — three panels, one prize, and one ticket in a thousand you won't forget.", icon: "🎟️", accent: "from-pink-300 to-rose-600", href: "/scratchcards" },
   { name: "Scam or Not", description: "An inbox full of too-good-to-be-true offers. Take the deal and pray — or walk away and still pay a fee.", icon: "📬", accent: "from-amber-300 to-orange-600", href: "/scam" },  { name: "Alces Arcade", description: "Skill-style cabinets — whack the moles, sink the hoops, print tickets.", icon: "🕹️", accent: "from-orange-300 to-amber-600", href: "/arcade" },
+  { name: "Zip", description: "LinkedIn's daily puzzle, casino edition — draw one path through every numbered cell in order and cover the whole grid. Solve it and print the multiple; each hint steps the odds down.", icon: "🧩", accent: "from-sky-300 to-cyan-600", href: "/zip" },
 ];
 
 const cosmeticsHub = { name: "Cosmetics Corner", description: "Badges, titles and table skins for the lodge — buy them in the gift shop, earn them on the Alces Pass, and equip everything in your locker.", icon: "🎀", accent: "from-fuchsia-300 to-pink-600", href: "/cosmetics" };
@@ -34,6 +35,7 @@ export default function Home() {
           <span className="font-serif text-xl font-bold tracking-wide">Alces Casino</span>
         </Link>
         <div className="flex items-center gap-3">
+          <Link href="/changelog" className="rounded-full border border-sky-300/30 px-4 py-2 text-sm font-semibold text-sky-300 transition hover:border-sky-300/60 hover:bg-sky-400/10">Changelog</Link>
           <AccountStatus />
         </div>
       </nav>
@@ -61,7 +63,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-      <footer className="relative mx-auto flex max-w-7xl flex-col gap-3 border-t border-white/10 px-6 py-7 text-xs text-sky-100/55 sm:flex-row sm:items-center sm:justify-between lg:px-10"><span>© 2026 Alces Casino</span><span>Play responsibly · 18+</span></footer>
+      <footer className="relative mx-auto flex max-w-7xl flex-col gap-3 border-t border-white/10 px-6 py-7 text-xs text-sky-100/55 sm:flex-row sm:items-center sm:justify-between lg:px-10"><span>© 2026 Alces Casino · <Link href="/changelog" className="font-bold text-sky-300 transition hover:text-sky-200">Changelog</Link></span><span>Play responsibly · 18+</span></footer>
     </main>
   );
 }

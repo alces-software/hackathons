@@ -41,7 +41,7 @@ export default function Arcade() {
         <p className="text-xs font-bold uppercase tracking-[0.25em] text-amber-300">Side room</p>
         <h1 className="mt-2 font-serif text-4xl font-bold sm:text-5xl">The Alces Arcade</h1>
         <p className="mt-3 max-w-2xl text-sm text-sky-100/65">Ticket cabinets tucked behind the main floor. They look like fairground skill games and play like them too — feed in moose bucks, beat the machine, and it prints back what it decides your shots were worth.</p>
-        <div className="mt-10 grid gap-6 sm:grid-cols-2">
+        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {cabinets.map((cabinet) => (
             <Link
               key={cabinet.href}
