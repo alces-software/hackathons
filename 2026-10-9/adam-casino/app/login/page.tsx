@@ -5,6 +5,14 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { fetchBankingBalance, storeBankingCredentials, verifyBankingCredentials } from "../../lib/banking";
 
+// Same-origin absolute paths only, so `return` can never send the player off-site
+// or into a protocol link after sign-in.
+function safeReturnPath(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("return");
+  return raw !== null && raw.startsWith("/") && !raw.startsWith("//") ? raw : null;
+}
+
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -23,7 +31,7 @@ export default function LoginPage() {
       await verifyBankingCredentials(normalizedUsername, password);
       const balance = await fetchBankingBalance(normalizedUsername);
       storeBankingCredentials({ username: normalizedUsername, password });
-      router.push(`/?login=success&balance=${encodeURIComponent(balance.toFixed(2))}`);
+      router.push(safeReturnPath() ?? `/?login=success&balance=${encodeURIComponent(balance.toFixed(2))}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not connect to banking account.");
       setSubmitting(false);

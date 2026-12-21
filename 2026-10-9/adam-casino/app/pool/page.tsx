@@ -14,6 +14,7 @@ import {
 } from "../../lib/pool8";
 import MultiplayerPool from "./MultiplayerPool";
 import PoolTable from "./PoolTable";
+import AccountStatus from "../components/AccountStatus";
 
 type Mode = "ai" | "multiplayer";
 
@@ -119,7 +120,7 @@ export default function PoolPage() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(16,185,129,0.2),_transparent_35%),radial-gradient(circle_at_bottom_left,_rgba(37,99,235,0.16),_transparent_35%)]" />
       <nav className="relative mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
         <Link href="/" className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-300 text-2xl text-[#071426]">🎱</span><span className="font-serif text-xl font-bold">Alces Casino</span></Link>
-        <Link href="/" className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15">← Back to the floor</Link>
+        <AccountStatus />
       </nav>
       <section className="relative mx-auto max-w-7xl px-6 pb-16 pt-8 lg:px-10">
         <div className="mb-7">
@@ -147,7 +148,7 @@ export default function PoolPage() {
                   <input id="pool-stake" type="number" min={1} max={100} value={stake} onChange={(event) => setStake(Number(event.target.value) || 0)} disabled={busy} className="mt-2 block w-36 rounded-lg border border-emerald-200/20 bg-slate-900 px-3 py-2 text-base text-white" />
                 </label>
                 <button type="button" onClick={startGame} disabled={busy || stake < 1 || stake > 100 || stake > Math.floor(balance)} className="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-black text-[#071426] hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Starting…" : game ? "Play again" : "Rack 'em up"}</button>
-                <p className="w-full text-xs text-emerald-50/50">Winner receives their stake back plus an equal profit. The dealer may break first.</p>
+                <p className="w-full text-xs text-emerald-50/50">Winner receives their stake back plus an equal profit. The dealer may break first. Connect a banking account to bet — <Link href="/login?return=%2Fpool" className="font-bold underline transition hover:text-emerald-200">sign in</Link>.</p>
               </section>
             ) : null}
             {game && (

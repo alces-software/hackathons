@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   bankingLoss,
   bankingPayout,
@@ -8,6 +9,7 @@ import {
   bankingStake,
   syncBankingBalance,
   useBankingBalance,
+  useBankingSignIn,
 } from "../../lib/banking";
 import { maximumPoolPayout, type PoolFrame, type PoolGame, type PoolShot } from "../../lib/pool8";
 import PoolTable from "./PoolTable";
@@ -43,6 +45,7 @@ export default function MultiplayerPool() {
   const [token, setToken] = useState("");
   const [stake, setStake] = useState(10);
   const [balance, setBalance] = useBankingBalance();
+  const signedInName = useBankingSignIn();
   const [busy, setBusy] = useState(false);
   const [frames, setFrames] = useState<PoolFrame[] | null>(null);
   const [message, setMessage] = useState("");
@@ -96,6 +99,19 @@ export default function MultiplayerPool() {
   }, [view?.lastShot, view?.game.shots, view?.round]);
 
   const onAnimationComplete = useCallback(() => setFrames(null), []);
+
+  // Explain exactly why Ready up is unavailable instead of leaving a silently
+  // disabled button: no banking connection, unaffordable stake, or ready to go.
+  const readyDisabled = busy || (view?.stake === null && (stake < 1 || stake > Math.floor(balance) || stake > 100));
+  const readyHint = useMemo(() => {
+    if (!view || view.players.length !== 2 || view.isReady) return null;
+    if (signedInName === null) return null;
+    if (view.stake !== null) return null;
+    if (stake < 1) return "Enter a stake of at least 1 moose buck to ready up.";
+    if (stake > 100) return "The table cap is 100 moose bucks.";
+    if (stake > Math.floor(balance)) return `Your balance is ${balance.toFixed(2)} — lower the stake to ready up.`;
+    return null;
+  }, [view, signedInName, stake, balance]);
 
   const request = useCallback(async (body: { action: "create" | "join" | "move"; code?: string; playerToken?: string; name?: string; move?: { type: "ready"; stake: number } | { type: "shot"; shot: PoolShot } | { type: "settle" } }) => {
     const response = await fetch("/api/pool8/room", {
@@ -223,6 +239,18 @@ export default function MultiplayerPool() {
     return (
       <section className="rounded-3xl border border-emerald-300/20 bg-[#0b2741]/90 p-6 shadow-2xl">
         <p className="text-sm leading-6 text-emerald-50/65">Open a room and share its code, or join a friend&apos;s table. Both players stake the same amount; the winner collects the matched stake.</p>
+        {signedInName === null && (
+          <div className="mt-5 rounded-2xl border border-sky-300/30 bg-sky-400/10 p-4">
+            <p className="text-sm font-bold text-sky-100">Connect your banking account to play for stakes.</p>
+            <p className="mt-1 text-sm leading-6 text-sky-100/70">Multiplayer tables bet moose bucks against your opponent. Sign in and you will be able to ready up here.</p>
+            <Link
+              href="/login?return=%2Fpool"
+              className="mt-3 inline-block rounded-xl bg-sky-400 px-5 py-2.5 text-sm font-bold text-[#071426] transition hover:bg-sky-300"
+            >
+              Sign in to banking
+            </Link>
+          </div>
+        )}
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <label className="text-xs font-bold uppercase tracking-wider text-emerald-100/65">Your name
             <input value={name} onChange={(event) => setName(event.target.value)} maxLength={24} className="mt-2 w-full rounded-lg border border-emerald-200/20 bg-slate-900 px-3 py-2 text-base text-white outline-none focus:border-emerald-300" />
@@ -257,7 +285,12 @@ export default function MultiplayerPool() {
               <label className="text-xs font-bold uppercase tracking-wider text-emerald-100/65">Matching stake
                 <input type="number" min={1} max={100} value={view.stake ?? stake} onChange={(event) => setStake(Number(event.target.value) || 0)} disabled={view.stake !== null} className="mt-2 block w-36 rounded-lg border border-emerald-200/20 bg-slate-900 px-3 py-2 text-base text-white" />
               </label>
-              <button type="button" onClick={readyUp} disabled={busy || (view.stake === null && (stake < 1 || stake > Math.floor(balance) || stake > 100))} className="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-black text-[#071426] disabled:opacity-50">{busy ? "Reserving stake…" : "Ready up"}</button>
+              <button type="button" onClick={readyUp} disabled={readyDisabled} className="rounded-xl bg-emerald-300 px-5 py-3 text-sm font-black text-[#071426] disabled:opacity-50">{busy ? "Reserving stake…" : "Ready up"}</button>
+              {signedInName === null ? (
+                <p className="w-full text-sm text-sky-200">This table bets moose bucks. <Link href="/login?return=%2Fpool" className="font-bold underline transition hover:text-sky-100">Connect your banking account</Link> to ready up.</p>
+              ) : readyHint ? (
+                <p className="w-full text-sm text-amber-200">{readyHint}</p>
+              ) : null}
             </div>
           )}
           {view.isReady && <p className="mt-4 text-sm font-bold text-emerald-200">Stake reserved. Waiting for the other player to ready up.</p>}
