@@ -24,7 +24,7 @@ import {
   type ZipPuzzle,
 } from "../../lib/zip";
 
-type HistoryRow = { id: number; bet: number; returned: number; difficulty: ZipDifficulty; hints: number };
+type HistoryRow = { id: number; bet: number; returned: number; difficulty: ZipDifficulty; hints: number; seconds: number | null };
 type Confetti = { id: number; dx: number; dy: number; rot: number; delay: number; color: string };
 
 const DIFFICULTY_LABELS: Record<ZipDifficulty, { name: string; blurb: string }> = {
@@ -120,8 +120,24 @@ export default function ZipPage() {
   const hintsRef = useRef(0);
   const deadlineRef = useRef<number | null>(null);
   const startedAtRef = useRef<number | null>(null);
+  const startStampRef = useRef<number | null>(null);
+  const lastStampRef = useRef<number | null>(null);
   const settleRef = useRef(settle);
   const expireRef = useRef<() => void>(() => {});
+
+  // Solve clock in event-domain timeStamps: the stake click starts the
+  // round and every forward move stamps the head, so the elapsed time
+  // never needs a Date.now() call inside an event handler.
+  function stampRound(stamp: number | undefined) {
+    if (typeof stamp !== "number" || !Number.isFinite(stamp)) return;
+    lastStampRef.current = stamp;
+  }
+  function solveSeconds(): number | null {
+    const start = startStampRef.current;
+    const last = lastStampRef.current;
+    if (start === null || last === null || last < start) return null;
+    return Math.round(((last - start) / 1000) * 10) / 10;
+  }
 
   const grid = ZIP_GRIDS[difficulty].size;
   const multiple = zipMultiple(difficulty, hints);
@@ -138,7 +154,7 @@ export default function ZipPage() {
   const secondsLeft = Math.ceil(timeLeft / 1000);
   const clock = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
 
-  async function settle(won: boolean, payMultiple: number, token: number, pathLen: number, hintCount = hints, note?: string) {
+  async function settle(won: boolean, payMultiple: number, token: number, pathLen: number, seconds: number | null, hintCount = hints, note?: string) {
     if (!liveRef.current) return;
     liveRef.current = false;
     setPlaying(false);
@@ -151,15 +167,16 @@ export default function ZipPage() {
       if (returned > stake) await bankingPayout(round2(returned - stake));
       else if (returned < stake) await bankingLoss(round2(stake - returned));
       await syncBankingBalance(setBalance);
+      const timeNote = seconds === null ? "" : ` in ${seconds.toFixed(1)}s`;
       setMessage(
         note ??
           (won
-            ? `Zipped! All ${pathLen} cells in order — ${(payMultiple).toFixed(2)}× prints ${returned.toFixed(2)}.`
+            ? `Zipped! All ${pathLen} cells in order${timeNote} — ${(payMultiple).toFixed(2)}× prints ${returned.toFixed(2)}.`
             : token > 0
-              ? `So close — the zip jammed with ${pathLen} cells painted. Consolation: ${returned.toFixed(2)}.`
-              : "Round over. The stake stays in the machine."),
+              ? `So close — the zip jammed${timeNote} with ${pathLen} cells painted. Consolation: ${returned.toFixed(2)}.`
+              : `Round over${timeNote}. The stake stays in the machine.`),
       );
-      setHistory((current) => [{ id: ++idRef.current, bet: stake, returned, difficulty, hints: hintCount }, ...current].slice(0, 10));
+      setHistory((current) => [{ id: ++idRef.current, bet: stake, returned, difficulty, hints: hintCount, seconds }, ...current].slice(0, 10));
       if (returned > 0) {
         const count = returned > stake ? 36 : 20;
         const confetti: Confetti[] = Array.from({ length: count }, (_, i) => ({
@@ -180,7 +197,7 @@ export default function ZipPage() {
     setBusy(false);
   }
 
-  async function start() {
+  async function start(stamp?: number) {
     if (playing || busy) return;
     if (bet < 1 || bet > ZIP_MAX_BET || bet > balance) {
       setMessage(`Bet between 1 and ${ZIP_MAX_BET}, within your balance.`);
@@ -196,6 +213,8 @@ export default function ZipPage() {
       hintsRef.current = 0;
       setCelebrate(null);
       setDeadEnd(null);
+      startStampRef.current = stamp ?? null;
+      lastStampRef.current = null;
       const fresh = dealZipPuzzle(difficulty, browserRng);
       puzzleRef.current = fresh;
       setPuzzle(fresh);
@@ -253,7 +272,7 @@ export default function ZipPage() {
     setDeadEnd(null);
   }
 
-  function move(cell: number) {
+  function move(cell: number, stamp?: number) {
     if (!playing || !puzzle || busy) return;
     // Clicking the previous cell steps back one; clicking any other painted
     // cell rewinds the head to it instantly for rapid error fixing.
@@ -276,18 +295,20 @@ export default function ZipPage() {
     pathRef.current = next;
     setPath(next);
     setDeadEnd(null);
+    stampRound(stamp);
     if (judgeZipPath(puzzle, next).ok) {
-      void settle(true, zipMultiple(difficulty, hints), 0, next.length, hints);
+      void settle(true, zipMultiple(difficulty, hints), 0, next.length, solveSeconds(), hints);
       return;
     }
     if (deadEndNow(next, cell)) {
       setDeadEnd(cell);
       const token = isZipNearMiss(puzzle, next) ? round2(stakeRef.current * ZIP_NEAR_MISS_MULTIPLE) : 0;
-      window.setTimeout(() => void settle(false, 0, token, next.length), 650);
+      const jamElapsed = solveSeconds();
+      window.setTimeout(() => void settle(false, 0, token, next.length, jamElapsed), 650);
     }
   }
 
-  function takeHint() {
+  function takeHint(stamp?: number) {
     if (!playing || !puzzle) return;
     const cell = zipHintCell(puzzle, path);
     if (cell === null) return;
@@ -299,7 +320,8 @@ export default function ZipPage() {
     pathRef.current = next;
     setPath(next);
     setDeadEnd(null);
-    if (judgeZipPath(puzzle, next).ok) void settle(true, zipMultiple(difficulty, nextHints), 0, next.length, nextHints);
+    stampRound(stamp);
+    if (judgeZipPath(puzzle, next).ok) void settle(true, zipMultiple(difficulty, nextHints), 0, next.length, solveSeconds(), nextHints);
   }
 
   const canRestart = path.length > 1 && playing && !busy;
@@ -315,14 +337,17 @@ export default function ZipPage() {
   function expireRound() {
     const donePuzzle = puzzleRef.current;
     const donePath = pathRef.current;
+    const duration = ZIP_TIME_LIMITS[donePuzzle?.difficulty ?? "classic"];
+    const clockOut = `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`;
     const token = donePuzzle && isZipNearMiss(donePuzzle, donePath) ? round2(stakeRef.current * ZIP_NEAR_MISS_MULTIPLE) : 0;
     void settleRef.current(
       false,
       0,
       token,
       donePath.length,
+      duration,
       hintsRef.current,
-      token > 0 ? "Time's up — your jammed zip still prints a token." : "Time's up — the clock beat the zip. The stake stays put.",
+      token > 0 ? `Time's up after ${clockOut} — your jammed zip still prints a token.` : `Time's up after ${clockOut} — the clock beat the zip. The stake stays put.`,
     );
   }
 
@@ -405,15 +430,15 @@ export default function ZipPage() {
                                   event.preventDefault();
                                   draggingRef.current = true;
                                   if (painted && path[path.length - 1] !== i) rewindTo(i);
-                                  else move(i);
+                                  else move(i, event.timeStamp);
                                 }}
-                                onPointerEnter={() => {
+                                onPointerEnter={(event) => {
                                   setHoverCell(i);
                                   if (draggingRef.current && playing && !busy) {
                                     // Drag over a painted cell rewinds; drag over a
                                     // fresh cell extends — dead ends unwind by drag.
                                     if (path.includes(i) && path[path.length - 1] !== i) rewindTo(i);
-                                    else move(i);
+                                    else move(i, event.timeStamp);
                                   }
                                 }}
                                 aria-label={checkpointSlot >= 0 ? `Waypoint ${checkpointSlot + 1}` : "Cell"}
@@ -465,7 +490,7 @@ export default function ZipPage() {
               {playing && (
                 <>
                   <div className="mx-auto mt-4 grid max-w-[520px] grid-cols-2 gap-2">
-                    <button onClick={takeHint} disabled={busy || zipHintCell(puzzle!, path) === null} className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-black text-[#071426] transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0">
+                    <button onClick={(event) => takeHint(event.timeStamp)} disabled={busy || zipHintCell(puzzle!, path) === null} className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-black text-[#071426] transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0">
                       <span className="mr-2 text-lg">💡</span>Hint {(ZIP_HINT_PENALTY * 100).toFixed(0)}%
                     </button>
                     <button onClick={resetPath} disabled={!canRestart} className="rounded-xl bg-slate-400 px-4 py-3 text-sm font-black text-[#071426] transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0">
@@ -501,7 +526,7 @@ export default function ZipPage() {
                 </div>
                 <p className="mt-2 text-xs text-sky-100/45">Cabinet limit: {ZIP_MAX_BET} moose bucks</p>
               </div>
-              <button onClick={start} disabled={playing || busy} className={`w-full rounded-xl px-4 py-3 text-sm font-bold transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 ${playing ? "bg-amber-400 text-[#071426]" : "bg-sky-400 text-[#071426] hover:bg-sky-300 cg-pulse"}`}>
+              <button onClick={(event) => void start(event.timeStamp)} disabled={playing || busy} className={`w-full rounded-xl px-4 py-3 text-sm font-bold transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 ${playing ? "bg-amber-400 text-[#071426]" : "bg-sky-400 text-[#071426] hover:bg-sky-300 cg-pulse"}`}>
                 {playing ? (busy ? "Printing ticket…" : "Zip in progress…") : puzzle ? "Play again" : "Insert coins"}
               </button>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
@@ -515,7 +540,7 @@ export default function ZipPage() {
                   <ul className="mt-2 space-y-1.5">
                     {history.map((row) => (
                       <li key={row.id} className="cg-slide flex items-center justify-between text-sm">
-                        <span className="text-sky-100/70">{`bet ${row.bet.toFixed(2)} · ${DIFFICULTY_LABELS[row.difficulty].name.toLowerCase()} · ${row.hints} hint${row.hints === 1 ? "" : "s"}`}</span>
+                        <span className="text-sky-100/70">{`bet ${row.bet.toFixed(2)} · ${DIFFICULTY_LABELS[row.difficulty].name.toLowerCase()} · ${row.hints} hint${row.hints === 1 ? "" : "s"}${row.seconds === null ? "" : ` · ${row.seconds.toFixed(1)}s`}`}</span>
                         <span className={row.returned > row.bet ? "font-bold text-emerald-300" : row.returned > 0 ? "text-amber-300" : "text-rose-300"}>{row.returned > 0 ? `+${row.returned.toFixed(2)}` : "no ticket"}</span>
                       </li>
                     ))}
